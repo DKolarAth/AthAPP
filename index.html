@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Jen vlastní soubory: žádné knihovny z internetu, žádné sledování. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#6a4ce2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Trenér">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="mobil.css">
+<title>Trenér</title>
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" aria-label="Obrazovky">
+    <div class="logo" aria-hidden="true">60</div>
+    <button class="nav active" data-view="dnes" title="Dnes"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dnes</span></button>
+    <button class="nav" data-view="trenink" title="Zápis tréninku"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/></svg><span>Trénink</span></button>
+    <button class="nav" data-view="plan" title="Tréninkový plán"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 18h3"/></svg><span>Plán</span></button>
+    <button class="nav" data-view="vyvoj" title="Vývoj a další přehledy"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Vývoj</span></button>
+    <button class="nav" data-view="pravidla" title="Pravidla trenérů"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg><span>Pravidla</span></button>
+  </nav>
+  <main>
+    <header class="top">
+      <div>
+        <h1 id="nadpis">Trenér</h1>
+        <p class="muted" id="podnadpis"></p>
+      </div>
+      <div class="chips" id="hlavicka-chipy"></div>
+      <button class="tl-data" id="tl-data" type="button" aria-label="Data a synchronizace s PC" title="Data a synchronizace s PC">⇅</button>
+    </header>
+    <div id="upozorneni" aria-live="polite"></div>
+    <section class="uvod" id="uvod" hidden></section>
+    <section class="view active" id="dnes"></section>
+    <section class="view" id="trenink"></section>
+    <section class="view" id="plan"></section>
+    <section class="view" id="vyvoj"></section>
+    <section class="view" id="pravidla"></section>
+    <section class="view" id="pripravenost"></section>
+    <section class="view" id="zavody"></section>
+    <section class="view" id="rychlost"></section>
+    <section class="view" id="zatizeni"></section>
+    <section class="view" id="testy"></section>
+    <section class="view" id="cesta"></section>
+    <section class="view" id="cviky"></section>
+    <section class="view" id="data"></section>
+  </main>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="logika/zaklad.js"></script>
+<script src="logika/sp.js"></script>
+<script src="logika/sila.js"></script>
+<script src="logika/doporuceni.js"></script>
+<script src="uloziste.js"></script>
+<script src="sync.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
