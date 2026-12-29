@@ -139,7 +139,7 @@
       if (s) { soubor = s; cil = "pravidlo-" + dotaz; dotaz = ""; }
     }
     const hledani = card(root, "c12 hledani-kb");
-    const vstup = el("input", { type: "search", placeholder: "hledat pravidlo, např. TRE-12 nebo únava", "aria-label": "hledat v pravidlech", value: dotaz });
+    const vstup = el("input", { type: "search", placeholder: "Hledat, třeba únava", "aria-label": "hledat v pravidlech", value: dotaz });
     const l = el("label", { class: "pole" });
     l.appendChild(vstup);
     hledani.appendChild(l);
@@ -162,11 +162,11 @@
       return `${encodeURIComponent(soubor)}${cil ? "/" + encodeURIComponent(cil) : ""}`;
     }
     if (!dotaz) {
-      const c = card(root, "c12", "Části knowledge base");
+      const c = card(root, "c12", "Oblasti");
       if (!Object.keys(kb).length) c.appendChild(el("p", { class: "muted" }, "Balíček neobsahuje texty pravidel."));
       const m = el("div", { class: "rozcestnik" });
       Object.keys(kb).sort().forEach((s) => m.appendChild(el("a", { class: "odkaz-karta", href: "#pravidla/" + encodeURIComponent(s) },
-        `<b>${esc(nadpisSouboru(kb, s))}</b><span>${esc(s)}</span>`)));
+        `<b>${esc(nadpisSouboru(kb, s))}</b>`)));
       c.appendChild(m);
     }
     return dotaz ? encodeURIComponent(dotaz) : "";

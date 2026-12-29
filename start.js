@@ -10,7 +10,7 @@
   const q = new URLSearchParams(location.search);
   const TEST = q.has("test-balicek") || q.has("test-prazdny");
   // Pořadí: dashboard.js vytvoří window.TR, ostatní do něj přidávají pohledy.
-  TRL.MODULY = ["dashboard.js", "plan.js", "zavody.js", "pohledy.js", "dnes.js", "trenink.js", "pravidla.js"];
+  TRL.MODULY = ["dashboard.js", "plan.js", "zavody.js", "pc-beh.js", "hlava.js", "pohledy.js", "dnes.js", "trenink.js", "pravidla.js"];
 
   // Chyby skriptů nesmí skončit prázdnou stránkou – ukázat je červeně nahoře.
   window.addEventListener("error", (e) => TRL.oznam("Chyba: " + (e.message || "neznámá") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : ""), true));
@@ -143,11 +143,11 @@
     window.__TR_DATA = data;
     for (const m of TRL.MODULY) await nactiSkript(m);
 
-    document.getElementById("tl-data").addEventListener("click", () => window.TR.go("data"));
     const h = decodeURIComponent((location.hash || "").slice(1));
     const i = h.indexOf("/");
     const [v, c] = i < 0 ? [h, ""] : [h.slice(0, i), h.slice(i + 1)];
     window.TR.go(window.TR.VIEWS[v] ? v : "dnes", c);
+    document.querySelector(".sidebar").inert = false;      // dřív by klepnutí otevřelo obrazovku, která se teprve načítá
     TRL.upozorneniExport();
     const novyDen = TRL.hlidejDen(TRL.stav, TRL.dnesMistne, async () => {
       if (TRL.stav.koncept) await TRL.db.uloz("koncept", TRL.stav.koncept);   // rozpracovaný trénink nesmí zmizet

@@ -1,8 +1,8 @@
 // Service worker: aplikace běží i bez internetu.
 // Při instalaci uloží všechny soubory aplikace do cache „trener-<verze>“ (verzi a seznam doplní
 // `trener.py mobil-build`). Data sportovce jsou v IndexedDB – na ta se tady nesahá.
-const CACHE = "trener-9bf5d43aa881";
-const SOUBORY = ["./", "dashboard.css", "dashboard.js", "dnes.js", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "logika/bolest.js", "logika/doporuceni.js", "logika/sila.js", "logika/sp.js", "logika/zaklad.js", "manifest.webmanifest", "mobil.css", "plan.js", "pohledy.js", "pravidla.js", "start.js", "sync.js", "trenink.js", "uloziste.js", "zavody.js"];
+const CACHE = "trener-0fde0e513219";
+const SOUBORY = ["./", "dashboard.css", "dashboard.js", "dnes.js", "hlava.js", "icon-180.png", "icon-192.png", "icon-512.png", "index.html", "logika/bolest.js", "logika/doporuceni.js", "logika/sila.js", "logika/sp.js", "logika/zaklad.js", "manifest.webmanifest", "mobil.css", "pc-beh.js", "plan.js", "pohledy.js", "pravidla.js", "start.js", "sync.js", "trenink.js", "uloziste.js", "zavody.js"];
 
 self.addEventListener("install", (e) => {
   // cache: "reload" – jinak by se do nové verze mohly dostat staré soubory z HTTP cache (hosting posílá max-age).

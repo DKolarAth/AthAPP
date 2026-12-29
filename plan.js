@@ -6,6 +6,8 @@
   const P = D.plan || null;
   const DNY = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
   const MESICE = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"];
+  const MESICE2 = ["ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince"];
+  const DNY_DLOUHE = ["Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle"];
   const MES3 = ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"];
   const ROLE = { fyzio: "Fyzioterapeut", psycho: "Psycholog", sprint: "Trenér sprintu", sc: "Kondiční trenér (S&C)",
     biomech: "Biomechanik", vyziva: "Nutriční terapeut" };
@@ -57,7 +59,26 @@
     const us = bezVolna(jednotkyDne(d));
     return !zmenaDnes(d) ? DNY_PLANU[d].zatez : !us.length ? "VOLNO" : us.some((u) => (JED[u.kod] || {}).zatez === "HIGH") ? "HIGH" : "LOW";
   };
-  const zatezHtml = (d) => { const z = zatezDne(d); return `<span class="zatez z-${esc(z)}">${z === "VOLNO" ? "volno" : esc(z)}</span>`; };
+  const ZATEZ = { HIGH: "těžký den", LOW: "lehký den" };
+  const zatezHtml = (d) => { const z = zatezDne(d); return `<i class="zatez z-${esc(z)}" role="img" aria-label="${esc(ZATEZ[z] || "volno")}"></i>`; };
+  const kodyDne = (d) => bezVolna(jednotkyDne(d)).map((u) => u.kod).join(" ");
+  // Texty pro atleta: bez interních kódů; varování u cviku jen když je hlášená bolest.
+  const male = (n) => /^[A-ZÁ-Ž][a-zá-ž]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n;
+  // Kód jednotky nahradí její název (na začátku věty s velkým písmenem), kódy pravidel zmizí.
+  const nazvyMistoKodu = (s) => s.replace(/(^|[^\w-])([A-Z]{2,}(?:-[0-9A-Z]+)?)(?![\w-])/g, (cele, pred, kod, i) => {
+    if (!Object.prototype.hasOwnProperty.call(JED, kod)) return cele;
+    return pred + (/(^|[.!?]\s*)$/.test(s.slice(0, i) + pred) ? nazevJ(kod) : male(nazevJ(kod)));
+  });
+  const cisti = (s) => nazvyMistoKodu(String(s ?? "").replace(/\s*\((?:[^()]*\b(?:KB \d|[A-Z]{3}-\d{2}|SP-[a-z]+)[^()]*|pojistka SP)\)/g, "").replace(/^[A-Z]{2,4}-\d{2}:\s*/, "")
+    .replace(/\s+podle (?:checklistu v |checklistu )?KB \d+(?: §\d+)?/g, "")).trim();
+  // U pokynu stop patří na obrazovku i to, kdy skončí.
+  const platiDokud = (dop) => { const h = ((dop || {}).hlasy || []).find((x) => x.verdikt === "stop" && x.konec_kdyz); return h ? `Platí, dokud ${cisti(h.konec_kdyz).replace(/\.$/, "")}.` : ""; };
+  const velke = (s) => s.replace(/^./, (x) => x.toUpperCase());
+  const nazvy = (us) => velke(us.map((u, i) => (i ? male(nazevJ(u.kod)) : nazevJ(u.kod))).join(" a "));
+  const hlava = (nadpis, pod) => T.hooks.hlava && T.hooks.hlava(nadpis, pod);
+  let DENIK = {};                                             // zápisy z telefonu i z PC (doplní T.hooks.denik)
+  const zapsane = (d) => { const z = ((DENIK[d] || {}).treninky || []).map((x) => x.typ); return z.length ? z : SKUT[d] || []; };
+  const typy = (l) => velke([...new Set(l)].map((x) => (T.TYP[x] || x).toLowerCase()).join(", "));
   const kodyHtml = (us) => (us || []).map((u) => `<b>${esc(u.kod)}</b> ${esc(nazevJ(u.kod))}`).join(" + ") || "volno";
   function fazeDne(s) {
     const f = ((D.faze || {}).faze || []).find((x) => x.od <= s && s <= x.do);
@@ -108,7 +129,6 @@
   }
 
   // ---------- škály ----------
-  const SABLONA = { vlastni: "vlastní šablona", turf: "šablona spárovaná na turfu", "rano-odpoledne": "ráno posilovna, odpoledne sprint" };
   const SKALY = Object.fromEntries((((P && P.skaly) || {}).skaly || []).map((s) => [s.pole, s]));
   function skala(pole) { return SKALY[pole] || SKALY[pole.replace(/_(rano|16)$/, "")] || null; }
   function popisStupne(pole, v) { const s = skala(pole); return s && v !== null && v !== undefined ? (s.stupne || {})[String(v)] || "" : ""; }
@@ -198,33 +218,23 @@
     return { lvl: "den", den: dnes };
   }
   const odkaz = (x) => `#plan/${cestaZ(x)}`;
+  const datumSlovy = (s) => `${pd(s).getUTCDate()}. ${MESICE2[pd(s).getUTCMonth()]}`;
 
+  // Jeden řádek: předchozí, Týden / Měsíc / Rok, další. Na den se jde klepnutím v týdnu nebo měsíci.
   function navigace(root, x) {
-    const c = card(root, "c12 plan-nav");
-    let rok, mesic, tyden, den;
-    if (x.lvl === "rok") rok = x.rok;
-    if (x.lvl === "mesic") { rok = x.rok; mesic = x.mesic; }
-    if (x.lvl === "tyden") { const th = addDays(weekStart(x.tyden), 3); rok = +x.tyden.slice(0, 4); mesic = pd(th).getUTCMonth() + 1; tyden = x.tyden; }
-    if (x.lvl === "den") { rok = +isoWeek(x.den).slice(0, 4); mesic = pd(x.den).getUTCMonth() + 1; tyden = isoWeek(x.den); den = x.den; }
-    const mrok = x.lvl === "den" ? pd(x.den).getUTCFullYear() : x.lvl === "tyden" ? pd(addDays(weekStart(x.tyden), 3)).getUTCFullYear() : rok;
-    const parts = [`<a href="${odkaz({ lvl: "rok", rok })}">Rok ${rok}</a>`];
-    if (mesic) parts.push(`<a href="${odkaz({ lvl: "mesic", rok: mrok, mesic })}">${MESICE[mesic - 1]} ${mrok}</a>`);
-    if (tyden) parts.push(`<a href="${odkaz({ lvl: "tyden", tyden })}">týden ${tyden.slice(6)} (${fmtD(weekStart(tyden))}–${fmtD(addDays(weekStart(tyden), 6))})</a>`);
-    if (den) parts.push(`<span>${esc(denText(den))}</span>`);
-    const row = el("div", { class: "row" });
-    row.appendChild(el("a", { class: "seg sipka", href: odkaz(posun(x, -1)), "aria-label": "předchozí" }, "‹"));
-    row.appendChild(el("div", { class: "grow drobecky" }, parts.join(" › ")));
-    row.appendChild(el("a", { class: "seg", href: odkaz(naDnes(x.lvl)) }, "Dnes"));
-    row.appendChild(el("a", { class: "seg sipka", href: odkaz(posun(x, 1)), "aria-label": "další" }, "›"));
-    c.appendChild(row);
-    const lv = el("div", { class: "segs", style: "margin:10px 0 0" });
-    [["rok", "Rok"], ["mesic", "Měsíc"], ["tyden", "Týden"], ["den", "Den"]].forEach(([k, l]) => {
-      const target = k === x.lvl ? x : k === "rok" ? { lvl: "rok", rok } : k === "mesic" ? { lvl: "mesic", rok: mrok, mesic: mesic || pd(dnes).getUTCMonth() + 1 }
-        : k === "tyden" ? { lvl: "tyden", tyden: tyden || (mesic ? isoWeek(`${mrok}-${String(mesic).padStart(2, "0")}-01`) : isoWeek(`${rok}-01-04`)) }
-          : { lvl: "den", den: den || (tyden ? weekStart(tyden) : dnes) };
-      lv.appendChild(el("a", { class: "seg" + (k === x.lvl ? " on" : ""), href: odkaz(target) }, l));
-    });
-    c.appendChild(lv);
+    const od = x.lvl === "tyden" ? addDays(weekStart(x.tyden), 3) : x.lvl === "den" ? x.den : x.lvl === "mesic" ? `${x.rok}-${String(x.mesic).padStart(2, "0")}-01` : `${x.rok}-01-04`;
+    const zaklad = x.lvl === "rok" && isoWeek(dnes).startsWith(String(x.rok)) || x.lvl === "mesic" && dnes.startsWith(cestaZ(x)) ? dnes : od, z = pd(zaklad);
+    const cile = { tyden: { lvl: "tyden", tyden: isoWeek(zaklad) }, mesic: { lvl: "mesic", rok: z.getUTCFullYear(), mesic: z.getUTCMonth() + 1 }, rok: { lvl: "rok", rok: +isoWeek(zaklad).slice(0, 4) } };
+    const n = el("nav", { class: "plan-nav c12", "aria-label": "Období" }), seg = el("div", { class: "segs" });
+    n.appendChild(el("a", { class: "seg sipka", href: odkaz(posun(x, -1)), "aria-label": "Předchozí" }, "‹"));
+    [["tyden", "Týden"], ["mesic", "Měsíc"], ["rok", "Rok"]].forEach(([k, l]) =>
+      seg.appendChild(el("a", { class: "seg" + (k === x.lvl ? " on" : ""), href: odkaz(cile[k]), ...(k === x.lvl ? { "aria-current": "true" } : {}) }, l)));
+    n.appendChild(seg);
+    n.appendChild(el("a", { class: "seg sipka", href: odkaz(posun(x, 1)), "aria-label": "Další" }, "›"));
+    root.appendChild(n);
+  }
+  function zpetNaDnesek(root, x) {
+    if (cestaZ(x) !== cestaZ(naDnes(x.lvl))) root.appendChild(el("a", { class: "na-dnesek c12", href: odkaz(naDnes(x.lvl)) }, "Zpět na dnešek"));
   }
 
   function weeksOfYear(y) {
@@ -235,7 +245,8 @@
   }
 
   function viewRok(root, y) {
-    const c = card(root, "c12", `Rok ${y}`, "výška sloupce = objem týdne v % zatěžovacího týdne fáze · klik na týden nebo měsíc");
+    hlava(`Rok ${y}`, "Sloupec je objem týdne");
+    const c = card(root, "c12 rok");
     const weeks = weeksOfYear(y);
     legend(c, Object.values(TYP_TYDNE).map(([l, col]) => [l, col]).concat([["bez plánu", "var(--grid)"]]));
     const W = 1000, H = 230, L = 8, R = 8, top = 34, base = 180;
@@ -302,40 +313,37 @@
       hit.addEventListener("mouseleave", hideTip);
       s.appendChild(hit);
     });
-    c.appendChild(s);
+    const box = el("div", { class: "posuvne" });               // na úzké obrazovce se posouvá do strany, ať jdou čísla přečíst
+    box.appendChild(s); c.appendChild(box);
+    if (iw >= 0) setTimeout(() => { box.scrollLeft = (iw / weeks.length) * box.scrollWidth - box.clientWidth / 2; }, 0);
     if (!weeks.some((w) => TYDNY[w])) c.appendChild(el("p", { class: "muted" }, "V tomto roce není plán."));
   }
 
   function bunkaDne(d, mimo) {
-    const pdn = DNY_PLANU[d], b = el("a", { class: "den-bunka" + (mimo ? " mimo" : "") + (d === dnes ? " dnes" : ""), href: `#plan/${d}` });
-    if (d === dnes && D.dnes && D.dnes.sp) b.style.setProperty("--sp", (STAV[D.dnes.sp.barva] || STAV.nevim).color);
-    let h = `<div class="cislo">${pd(d).getUTCDate()}.</div>`;
-    if (pdn) {
-      h += zatezHtml(d);
-      h += `<div class="kody">${bezVolna(jednotkyDne(d)).map((u) => esc(u.kod)).join(" · ")}</div>`;
-      if (pdn.zmena) h += `<div class="muted mini">${pdn.zmena.typ === "nahrazeno" ? "upraveno" : "prohozeno"}</div>`;
-    }
-    if (SKUT[d]) h += `<div class="zapsano" title="zapsáno v deníku">✓ ${SKUT[d].map((t) => esc(T.TYP[t] || t)).join(", ")}</div>`;
-    b.innerHTML = h;
-    return b;
+    const pdn = DNY_PLANU[d], zap = zapsane(d);
+    return el("a", { class: "den-bunka" + (mimo ? " mimo" : "") + (d === dnes ? " dnes" : ""), href: `#plan/${d}`, "data-kody": kodyDne(d) },
+      `<span class="cislo">${pd(d).getUTCDate()}</span>${pdn ? zatezHtml(d) : ""}${zap.length ? FAJFKA : ""}`);
   }
+  const FAJFKA = '<svg class="fajfka" viewBox="0 0 24 24" role="img" aria-label="zapsáno"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const LEGENDA = '<span><i class="zatez z-HIGH"></i>těžký</span><span><i class="zatez z-LOW"></i>lehký</span>';
 
   function viewMesic(root, y, m) {
-    const c = card(root, "c12", `${MESICE[m - 1]} ${y}`.replace(/^./, (x) => x.toUpperCase()), "HIGH = těžký den · LOW = lehký · ✓ zapsaný trénink");
+    hlava(velke(`${MESICE[m - 1]} ${y}`), "Klepni na den nebo číslo týdne");
+    const c = card(root, "c12 mesic-karta");
     const first = `${y}-${String(m).padStart(2, "0")}-01`;
     let d = addDays(first, -weekday(first));
     const g = el("div", { class: "kalendar" });
-    g.appendChild(el("div", { class: "hlava" }, "týden"));
+    g.appendChild(el("div", { class: "hlava" }));
     DNY.forEach((x) => g.appendChild(el("div", { class: "hlava" }, x)));
     while (true) {
       const wk = isoWeek(d);
       const t = TYDNY[wk];
-      g.appendChild(el("a", { class: "tyden-cislo", href: `#plan/${wk}`, title: t ? `fáze ${t.faze} · ${(TYP_TYDNE[t.typ] || [t.typ])[0]}` : "" },
-        `${wk.slice(6)}${t ? `<span class="mini">${esc(t.faze)} · ${esc((TYP_TYDNE[t.typ] || [t.typ])[0])}</span>` : ""}`));
+      g.appendChild(el("a", { class: "tyden-cislo", href: `#plan/${wk}`, "aria-label": `Týden ${+wk.slice(6)}${t ? ", " + (TYP_TYDNE[t.typ] || [t.typ])[0] : ""}` }, String(+wk.slice(6))));
       for (let i = 0; i < 7; i++) { g.appendChild(bunkaDne(d, pd(d).getUTCMonth() + 1 !== m)); d = addDays(d, 1); }
       if (pd(d).getUTCMonth() + 1 !== m || pd(d).getUTCFullYear() !== y) break;
     }
     c.appendChild(g);
+    c.appendChild(el("p", { class: "legenda" }, LEGENDA));
   }
 
   function stropy(c, t) {
@@ -344,55 +352,37 @@
     const box = el("div", { class: "stropy" });
     rows.forEach(([l, key, u]) => {
       if (s[key] === undefined && !k) return;
-      box.appendChild(el("div", {}, `<div class="sub">${esc(l)}</div><div><b>strop ${s[key] ?? "–"}${u ? " " + u : ""}</b>` +
-        `<span class="muted"> · skutečnost ${k ? esc(k[key]) + (u ? " " + u : "") : "zatím nic"}</span></div>`));
+      box.appendChild(el("div", {}, `<div class="sub">${esc(l)}</div><div>${k ? `<b>${esc(k[key])}</b> z nejvýš` : "nejvýš"} ${esc(s[key] ?? "–")}${u ? " " + u : ""}</div>`));
     });
     c.appendChild(box);
   }
 
   function viewTyden(root, wk) {
-    const t = TYDNY[wk], od = weekStart(wk);
-    const c = card(root, "c12 tyden-hlava", `Týden ${wk.slice(6)} · ${fmtD(od)} – ${fmtDY(addDays(od, 6))}`);
-    if (!t) { c.appendChild(el("p", { class: "muted" }, "Tento týden není v plánu.")); }
-    else {
-      const fz = ((D.faze || {}).faze || []).find((f) => f.kod === t.faze);
-      c.appendChild(el("div", { class: "chips" },
-        `<span class="chip">Fáze <b>${esc(t.faze)}</b>${fz ? " · " + esc(fz.nazev) : ""}</span><span class="chip">${esc((TYP_TYDNE[t.typ] || [t.typ])[0])}</span>` +
-        `<span class="chip">objem <b>${esc(t.objem_pct)} %</b></span>${t.sablona ? `<span class="chip">${esc(SABLONA[t.sablona] || "šablona " + t.sablona)}</span>` : ""}`));
-      if (t.duraz) c.appendChild(el("p", {}, esc(t.duraz)));
-      stropy(c, t);
-      porada(c, t.porada, "Porada k týdnu");
-      if (t.poznamka) c.appendChild(el("p", { class: "muted" }, esc(t.poznamka)));
-    }
-    const days = [...Array(7)].map((_, i) => addDays(od, i));
-    if (!days.some((d) => DNY_PLANU[d])) {
-      if (t) card(root, "c12").appendChild(el("p", { class: "muted" }, NEROZEPSANO));
-      const g = card(root, "c12 tyden-dny");
-      const row = el("div", { class: "sedm" });
-      days.forEach((d) => row.appendChild(bunkaDne(d, false)));
-      g.appendChild(row);
-      return;
-    }
-    const g = card(root, "c12 tyden-dny");
-    const row = el("div", { class: "sedm" });
-    days.forEach((d) => {
-      const pdn = DNY_PLANU[d];
-      const b = el("a", { class: "den-sloupec" + (d === dnes ? " dnes" : ""), href: `#plan/${d}` });
-      let h = `<div class="sub">${esc(denText(d))}</div>`;
-      if (pdn) {
-        h += zatezHtml(d);
-        jednotkyDne(d).forEach((u) => {
-          h += `<div class="jed"><b>${esc(u.kod)}</b> ${esc(nazevJ(u.kod))}${u.cast_dne ? ` <span class="muted mini">${esc(u.cast_dne)}</span>` : ""}` +
-            `${u.cil ? `<div class="muted mini">${esc(u.cil)}</div>` : ""}</div>`;
-        });
-        if (pdn.prevence) h += `<div class="muted mini">+ ${esc(pdn.prevence)}</div>`;
-        if (pdn.zmena) h += `<div class="mini zm">${pdn.zmena.typ === "nahrazeno" ? "lehčí náhrada" : `prohozeno s ${esc(denText(pdn.zmena.s))}`}</div>`;
-      } else h += `<div class="muted mini">bez rozpisu</div>`;
-      if (SKUT[d]) h += `<div class="zapsano">✓ ${SKUT[d].map((x) => esc(T.TYP[x] || x)).join(", ")}</div>`;
-      b.innerHTML = h;
-      row.appendChild(b);
+    const t = TYDNY[wk], od = weekStart(wk), dny = [...Array(7)].map((_, i) => addDays(od, i)), konec = addDays(od, 6);
+    const rozsah = pd(od).getUTCMonth() === pd(konec).getUTCMonth() ? `${pd(od).getUTCDate()}. až ${datumSlovy(konec)}` : `${datumSlovy(od)} až ${datumSlovy(konec)}`;
+    hlava(wk === isoWeek(dnes) ? "Tento týden" : `Týden ${+wk.slice(6)}`, rozsah);
+    const c = card(root, "c12 tyden-karta"), ul = el("ul", { class: "tyden" });
+    if (t && t.duraz) c.appendChild(el("p", { class: "duraz" }, esc(cisti(t.duraz))));
+    dny.forEach((d) => {
+      const pdn = DNY_PLANU[d], us = pdn ? bezVolna(jednotkyDne(d)) : [], zap = zapsane(d), min = us.reduce((a, u) => a + (u.delka_min || 0), 0);
+      // den, který už je zapsaný, ukazuje, co se opravdu dělalo
+      const co = zap.length ? typy(zap) : !pdn ? "Zatím nerozepsáno" : us.length ? nazvy(us) : "Volno";
+      const pod = zap.length ? "" : us.length ? [min ? `Asi ${min} minut` : "", cisti(us[0].cil)].filter(Boolean).join(". ") : "";
+      const li = el("li", d === dnes ? { class: "dnes" } : {});
+      li.appendChild(el("a", { href: `#plan/${d}`, "data-kody": kodyDne(d), ...(d === dnes ? { "aria-current": "date" } : {}) },
+        `<span class="d"><b>${pd(d).getUTCDate()}</b>${DNY[weekday(d)].toLowerCase()}</span>${pdn ? zatezHtml(d) : "<i></i>"}` +
+        `<span class="co"><b>${esc(co)}</b>${pod ? `<span class="muted">${esc(pod)}</span>` : ""}</span>${zap.length ? FAJFKA : ""}`));
+      ul.appendChild(li);
     });
-    g.appendChild(row);
+    c.appendChild(ul);
+    c.appendChild(el("p", { class: "legenda" }, LEGENDA));
+    if (!t) return;
+    const o = card(root, "c12"), det = el("details", { class: "vic" }), fz = ((D.faze || {}).faze || []).find((f) => f.kod === t.faze);
+    det.appendChild(el("summary", {}, "O tomhle týdnu"));
+    det.appendChild(el("p", {}, `${fz ? esc(fz.nazev) + ", " : ""}${esc((TYP_TYDNE[t.typ] || [t.typ])[0])}. Objem ${esc(t.objem_pct)} % běžného týdne.`));
+    stropy(det, t);
+    if (t.poznamka) det.appendChild(el("p", { class: "muted" }, esc(cisti(t.poznamka))));
+    o.appendChild(det);
   }
 
   // Nastavení a provedení: co je v plánu, má přednost před obecným popisem v databázi cviků.
@@ -401,13 +391,12 @@
   function nastaveniHtml(p, cv) {
     const z = (k) => p[k] || (cv && cv[k]) || "";
     const obecne = cv && cv.nastaveni && p.nastaveni ? cv.nastaveni : "";
-    let h = z("nastaveni") ? `<div class="mini nastaveni"><b>Nastavení:</b> ${esc(z("nastaveni"))}</div>` : "";
+    let h = z("nastaveni") ? `<div class="nastaveni"><b>Nastavení:</b> ${esc(cisti(z("nastaveni")))}</div>` : "";
     const puvod = p.nastaveni ? p.puvod : cv && cv.nastaveni_puvod;
     const dalsi = [["Obecně u cviku", obecne], ["Rozsah", z("rozsah")], ["Typická chyba", z("chyba")],
       ["Konec cviku", !p.ukoncit_kdyz && cv ? cv.stop : ""], ["Příští dávka", !p.progrese && cv ? cv.dalsi_davka : ""],
       ["Zapiš", z("zapsat")], ["Odkud nastavení je", PUVOD[puvod] || ""]].filter((x) => x[1]);
-    if (dalsi.length) h += `<details class="mini detail"><summary>Provedení do detailu</summary><dl>${dalsi.map(([a, b]) =>
-      `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
+    if (dalsi.length) h += `<dl>${dalsi.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(cisti(b))}</dd>`).join("")}</dl>`;
     return h;
   }
 
@@ -416,7 +405,7 @@
     const jmeno = cv ? `<a href="#cviky/${esc(p.cvik)}">${esc(cv.nazev)}</a>` : esc(p.popis || "");
     const dav = [];
     if (p.serie || p.opakovani !== undefined && p.opakovani !== null) {
-      dav.push(`${p.serie && !(p.serie === 1 && typeof p.opakovani === "string") ? esc(p.serie) + " × " : ""}${esc(p.opakovani ?? "")}${p.vzdalenost_m ? " × " + esc(p.vzdalenost_m) + " m" : ""}`);
+      dav.push(`${p.serie && !(p.serie === 1 && (typeof p.opakovani === "string" || p.vzdalenost_m)) ? esc(p.serie) + " × " : ""}${esc(p.opakovani ?? "")}${p.vzdalenost_m ? " × " + esc(p.vzdalenost_m) + " m" : ""}`);
     }
     if (p.kg_navrh !== undefined) dav.push(`<b>${num(p.kg_navrh)} kg</b> @ RIR ${esc(p.rir)}`);
     else if (p.rir !== undefined && p.rir !== null) dav.push(`RIR ${esc(p.rir)}`);
@@ -428,30 +417,29 @@
     let h = `<div class="pol-hd"><span class="badge">${esc(p.poradi)}</span><span class="grow"><b>${jmeno}</b>` +
       `${cv && p.popis && p.popis !== cv.nazev ? ` <span class="muted">${esc(p.popis)}</span>` : ""}</span>` +
       `${p.od_min !== undefined && p.od_min !== null ? `<span class="mini muted od-min">od ${esc(p.od_min)}. min</span>` : ""}</div>`;
-    h += `<div class="dav">${dav.join(" · ")}</div>`;
-    if (p.kalibrace) h += `<div class="kalib">${esc(p.kalibrace)}</div>`;
+    h += `<div class="dav">${dav.join(", ")}</div>`;
+    if (p.kalibrace) h += `<div class="kalib">${esc(cisti(p.kalibrace))}</div>`;
     if (p.e1rm) h += `<div class="muted mini">odhad maxima ${num(p.e1rm)} kg z ${fmtD(p.e1rm_datum)}${p.e1rm_starsi ? " (starší údaj)" : ""}</div>`;
     if (p.nabeh && p.nabeh.length) h += `<div class="mini">Náběh: ${p.nabeh.map((n) => `${num(n.kg)} kg × ${esc(n.opakovani)}`).join(" → ")}</div>`;
     if (p.vzdalenost_m && p.intenzita_pct) h += `<div class="mini">${p.cil_cas ? `Cílový čas: <b>${num(p.cil_cas, 2)} s</b> (${esc(p.intenzita_pct)} %)` : esc(p.cil_text || BEZ_CILE)}</div>`;
-    h += nastaveniHtml(p, cv);
+    if (p.ukoncit_kdyz) h += `<div class="mini stopka">Ukonči, když ${esc(cisti(p.ukoncit_kdyz))}</div>`;
+    if (cv && cv.pozor && (!T.hooks.boli || T.hooks.boli())) h += `<div class="mini pozor">Pozor: ${esc(cisti(cv.pozor))}</div>`;
     const myslet = (p.na_co_myslet && p.na_co_myslet.length) ? p.na_co_myslet : (cv && cv.pokyny) || [];
-    if (myslet.length) h += `<div class="myslet"><span class="lbl">Na co myslet</span><ul>${myslet.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
-    if (p.ukoncit_kdyz) h += `<div class="mini stopka">Ukonči, když ${esc(p.ukoncit_kdyz)}</div>`;
-    if (p.progrese) h += `<div class="mini muted">Progrese: ${esc(p.progrese)}</div>`;
-    if (cv && cv.pozor) h += `<div class="mini pozor">Pozor: ${esc(cv.pozor)}</div>`;
-    return h;
+    const jak = (myslet.length ? `<ul>${myslet.map((x) => `<li>${esc(cisti(x))}</li>`).join("")}</ul>` : "") + nastaveniHtml(p, cv) +
+      (p.progrese ? `<div class="mini muted">Příště: ${esc(cisti(p.progrese))}</div>` : "");
+    return jak ? h + `<details class="detail"><summary>Jak na to</summary>${jak}</details>` : h;
   }
 
   function jednotkaKarta(parent, u) {
     const j = JED[u.kod] || {};
-    const c = el("div", { class: "jednotka" });
-    c.appendChild(el("div", { class: "hd" }, `<h2><span class="badge">${esc(u.kod)}</span> ${esc(j.nazev || u.kod)}</h2>` +
+    const c = el("div", { class: "jednotka", "data-kod": u.kod });
+    c.appendChild(el("div", { class: "hd" }, `<h2>${esc(j.nazev || u.kod)}</h2>` +
       `<span class="muted">${[u.cast_dne, u.delka_min ? `asi ${u.delka_min} min` : ""].filter(Boolean).map(esc).join(" · ")}</span>`));
-    if (u.cil) c.appendChild(el("p", { class: "cil" }, esc(u.cil)));
+    if (u.cil) c.appendChild(el("p", { class: "cil" }, esc(cisti(u.cil))));
     if (!(u.bloky || []).length && j.popis) c.appendChild(el("p", { class: "muted" }, esc(j.popis)));
     (u.bloky || []).forEach((b) => {
-      const bl = el("div", { class: "blok" + (b.hlavni ? " hlavni" : "") });
-      bl.appendChild(el("div", { class: "lbl" }, esc(b.nazev)));
+      const bl = el("details", { class: "blok" + (b.hlavni ? " hlavni" : ""), ...(b.hlavni ? { open: "" } : {}) });   // rozcvička a závěr jen na klepnutí
+      bl.appendChild(el("summary", {}, esc(b.nazev)));
       const groups = [];
       (b.polozky || []).forEach((p) => {
         const L = String(p.poradi || "").charAt(0), g = groups[groups.length - 1];
@@ -470,47 +458,44 @@
   }
 
   function skutecnostKarta(root, d, pdn) {
-    const c = card(root, "c4 skutecnost", "Zapsáno v deníku");
-    const tr = (pdn && pdn.skutecnost) || null;
-    const list = tr || [];
-    if (!list.length && !SKUT[d]) { empty(c, d > dnes ? "Den ještě nenastal." : "Nic zapsáno."); }
+    const den = DENIK[d] || {}, list = (den.treninky || []).length ? den.treninky : (pdn && pdn.skutecnost) || [], bol = (den.bolest || []).length ? den.bolest : (pdn && pdn.bolest) || [];
+    if (!list.length && !bol.length) return;
+    const c = card(root, "c4 skutecnost", "Zapsáno"), jeN = (v) => v !== null && v !== undefined;
     list.forEach((t) => {
-      let h = `<b>${esc(T.TYP[t.typ] || t.typ)}</b>${t.zatez ? ` <span class="zatez z-${esc(t.zatez)}">${esc(t.zatez)}</span>` : ""}`;
-      h += `<div class="muted mini">${[t.delka_min ? t.delka_min + " min" : "", t.srpe !== null && t.srpe !== undefined ? "RPE " + t.srpe : "", t.jednotka_kod ? "jednotka " + t.jednotka_kod : ""].filter(Boolean).map(esc).join(" · ")}</div>`;
-      (t.useky || []).forEach((u) => { h += `<div class="mini">${esc(u.vzdalenost_m)} m${u.opakovani > 1 ? " × " + esc(u.opakovani) : ""}${u.cas_s ? ` · ${num(u.cas_s, 2)} s (${esc(u.metoda)})` : ""}</div>`; });
-      (t.serie || []).forEach((s) => { h += `<div class="mini">${esc(s.cvik)}: ${s.kg !== null && s.kg !== undefined ? num(s.kg) + " kg × " : ""}${esc(s.opakovani ?? "–")}${s.serie > 1 ? ` (${esc(s.serie)} série)` : ""}${s.rir !== null && s.rir !== undefined ? " @ RIR " + esc(s.rir) : ""}${s.rpe !== null && s.rpe !== undefined ? " @ RPE " + esc(s.rpe) : ""}</div>`; });
-      if (t.poznamka) h += `<div class="muted mini">${esc(t.poznamka)}</div>`;
+      let h = `<b>${esc(t.jednotka_kod ? nazevJ(t.jednotka_kod) : T.TYP[t.typ] || t.typ)}</b>`;
+      h += `<div class="muted">${[t.delka_min ? `${t.delka_min} min` : "", jeN(t.srpe) ? `náročnost ${t.srpe} z 10` : ""].filter(Boolean).map(esc).join(", ")}</div>`;
+      (t.useky || []).forEach((u) => { h += `<div>${esc(u.vzdalenost_m)} m${u.opakovani > 1 ? " × " + esc(u.opakovani) : ""}${u.cas_s ? ` <span class="cis">${num(u.cas_s, 3)} s</span>${u.metoda === "ruka" ? " na stopkách" : ""}` : ""}</div>`; });
+      (t.serie || []).forEach((s) => { h += `<div>${esc((CVIKY[s.cvik] || {}).nazev || s.cvik)}: ${jeN(s.kg) ? num(s.kg) + " kg × " : ""}${esc(s.opakovani ?? "–")}${s.serie > 1 ? ` (${esc(s.serie)} série)` : ""}${jeN(s.rir) ? ", RIR " + esc(s.rir) : ""}${jeN(s.rpe) ? ", RPE " + esc(s.rpe) : ""}</div>`; });
+      if (t.poznamka) h += `<div class="muted">${esc(t.poznamka)}</div>`;
       c.appendChild(el("div", { class: "zaznam" }, h));
     });
-    ((pdn && pdn.bolest) || []).forEach((b) => c.appendChild(el("div", { class: "mini pozor" }, `Bolest: ${esc(b.misto)} ${esc(b.skore ?? "–")}/10`)));
+    bol.forEach((b) => c.appendChild(el("div", { class: "pozor" }, `Bolest: ${esc(b.misto)}${jeN(b.skore) ? ` ${esc(b.skore)} z 10` : ""}`)));
     T.hooks.skutecnost && T.hooks.skutecnost(c, d);
   }
 
   function viewDen(root, d) {
-    const pdn = DNY_PLANU[d];
-    if (d === dnes && P && P.doporuceni) kartaDoporuceni(root, P.doporuceni, "c12", (P.doporuceni.zmeny || []).length > 0);
-    const c = card(root, "c8 den-plan", `${denText(d)} ${pd(d).getUTCFullYear()}`);
+    const pdn = DNY_PLANU[d], us = pdn ? bezVolna(jednotkyDne(d)) : [], min = us.reduce((a, u) => a + (u.delka_min || 0), 0);
+    hlava(!pdn ? "Zatím nerozepsáno" : us.length ? nazvy(us) : "Volno", `${DNY_DLOUHE[weekday(d)]} ${datumSlovy(d)}${min ? `, asi ${min} minut` : ""}`);
+    const c = card(root, "c8 den-plan");
     c.dataset.datum = d;
-    const t = TYDNY[isoWeek(d)];
     if (!pdn) {
-      c.appendChild(el("p", { class: "muted" }, t ? NEROZEPSANO : "Na tento den není rozepsaný plán."));
+      c.appendChild(el("p", { class: "muted" }, TYDNY[isoWeek(d)] ? NEROZEPSANO : "Na tento den není rozepsaný plán."));
     } else {
-      c.appendChild(el("div", { class: "chips" }, zatezHtml(d) +
-        (t ? `<span class="chip">fáze ${esc(t.faze)} · ${esc((TYP_TYDNE[t.typ] || [t.typ])[0])}</span>` : "")));
-      if (pdn.zmena) c.appendChild(el("p", { class: "zm" }, `${pdn.zmena.typ === "nahrazeno" ? "Lehčí náhrada kvůli změně" : "Prohozeno s"} ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(pdn.zmena.duvod) : ""} (${esc((pdn.zmena.pravidla || []).join(", "))}).`));
-      const us = bezVolna(jednotkyDne(d)), jinak = zmenaDnes(d) && bezVolna(pdn.jednotky);
-      if (!jinak) porada(c, pdn.porada);
+      const zm = zmenaDnes(d), vPlanu = bezVolna(pdn.jednotky), jinak = zm && kodyDne(d) !== vPlanu.map((u) => u.kod).join(" ") ? vPlanu : [];
+      if (us.length) c.appendChild(el("p", { class: "legenda" }, `<span>${zatezHtml(d)}${esc(ZATEZ[zatezDne(d)] || "")}</span>`));
+      if (zm) c.appendChild(el("p", { class: "zmena" }, `${jinak.length ? `Místo <s>${jinak.map((u) => esc(nazevJ(u.kod))).join(", ")}</s>. ` : ""}${esc(cisti(zm.vysvetleni))} ${esc(platiDokud(zm))}`));
+      if (pdn.zmena) c.appendChild(el("p", { class: "zmena" }, `${pdn.zmena.typ === "nahrazeno" ? "Lehčí náhrada kvůli změně" : "Prohozeno s"} ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(cisti(pdn.zmena.duvod)) : ""}.`));
+      if (pdn.poznamka && !jinak.length) c.appendChild(el("p", {}, esc(cisti(pdn.poznamka))));
       us.forEach((u) => jednotkaKarta(c, u));
-      if (jinak && jinak.length) {                     // původní trénink i s poradou k němu jen za klepnutím
+      if (jinak.length) {                              // původní trénink jen za klepnutím
         const det = el("details", { class: "puvodni-plan" });
         det.appendChild(el("summary", {}, `Původně v plánu: ${esc(jinak.map((u) => nazevJ(u.kod)).join(", "))}`));
-        porada(det, pdn.porada);
+        if (pdn.poznamka) det.appendChild(el("p", { class: "muted" }, esc(cisti(pdn.poznamka))));
         jinak.forEach((u) => jednotkaKarta(det, u));
         c.appendChild(det);
       }
-      if (!us.length) c.appendChild(el("p", {}, "Volno. Procházka nebo lehký pohyb podle chuti."));
-      if (pdn.prevence) c.appendChild(el("p", { class: "prevence" }, `Prevence: <b>${esc(pdn.prevence)}</b> ${esc(nazevJ(pdn.prevence))}`));
-      if (pdn.poznamka) c.appendChild(el("p", { class: "muted" }, esc(pdn.poznamka)));
+      if (!us.length) c.appendChild(el("p", {}, "Procházka nebo lehký pohyb podle chuti."));
+      if (pdn.prevence) c.appendChild(el("p", { class: "prevence" }, `K tomu <b>${esc(male(nazevJ(pdn.prevence)))}</b>.`));
     }
     skutecnostKarta(root, d, pdn);
   }
@@ -521,11 +506,14 @@
       return "";
     }
     const x = parseCesta(cesta || "");
+    DENIK = T.hooks.denik ? T.hooks.denik() : {};
     navigace(root, x);
     if (x.lvl === "rok") viewRok(root, x.rok);
     else if (x.lvl === "mesic") viewMesic(root, x.rok, x.mesic);
     else if (x.lvl === "tyden") viewTyden(root, x.tyden);
     else viewDen(root, x.den);
+    zpetNaDnesek(root, x);
+    window.scrollTo(0, 0);
     return cestaZ(x);
   }
   T.VIEWS.plan = viewPlan;
@@ -597,5 +585,5 @@
   }
   T.VIEWS.cviky = viewCviky;
   T.FRESH.add("cviky");
-  T.plan = { kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU, TYDNY, TYP_TYDNE, START, NEROZEPSANO, ROLE };
+  T.plan = { cisti, platiDokud, male, velke, kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU, TYDNY, TYP_TYDNE, START, NEROZEPSANO, ROLE };
 })();

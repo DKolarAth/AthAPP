@@ -89,9 +89,11 @@
   }
 
   // ---------- grafy ----------
+  // Na úzké obrazovce telefonu by se široký graf zmenšil i s písmem; hooks.sirkaGrafu mu dá strop.
+  const sirka = (w) => Math.min(w, hooks.sirkaGrafu || w);
   // Sloupce: items [{label, segs:[{v,color,name}], tip}] – jeden i skládaný sloupec.
   function bars(c, items, o = {}) {
-    const W = o.width || 560, H = o.height || 190, L = 36, B = 22, T = 8;
+    const W = sirka(o.width || 560), H = o.height || 190, L = 36, B = hooks.sirkaGrafu ? 30 : 22, T = 8;
     const tot = items.map((it) => it.segs.reduce((a, s) => a + (s.v || 0), 0));
     const max = o.max || niceMax(Math.max(0, ...tot));
     const tk = ticks(0, max, 4);
@@ -133,7 +135,7 @@
 
   // Čáry v čase: series [{name, color, pts:[{x:"YYYY-MM-DD", y}]}], o.band [{x, lo, hi}]
   function lines(c, dates, series, o = {}) {
-    const W = o.width || 560, H = o.height || 190, L = 36, B = 22, T = 10, R = 8;
+    const W = sirka(o.width || 560), H = o.height || 190, L = 36, B = hooks.sirkaGrafu ? 30 : 22, T = 10, R = 8;
     const all = series.flatMap((sr) => sr.pts.map((p) => p.y)).concat((o.band || []).flatMap((b) => [b.lo, b.hi]))
       .filter((v) => v !== null && v !== undefined);
     if (!all.length) { empty(c); return; }
@@ -156,9 +158,10 @@
       pts.slice().reverse().forEach((b) => { dBot += `L${X(idx[b.x])},${Y(b.lo)}`; });
       if (started) s.appendChild(svg("path", { d: dTop + dBot + "Z", fill: "var(--band)" }));
     }
-    const step = Math.max(1, Math.ceil(dates.length / 8));
+    const step = Math.max(1, Math.ceil(dates.length / (hooks.sirkaGrafu ? 5 : 8))), konec = dates.length - 1;
     dates.forEach((d, i) => {
-      if (i % step && i !== dates.length - 1) return;
+      if (i % step && i !== konec) return;
+      if (hooks.sirkaGrafu && i !== konec && konec - i < step * .7) return;   // poslední popisek má přednost
       const tx = svg("text", { x: X(i), y: H - 6, "text-anchor": "middle" }); tx.textContent = fmtD(d); s.appendChild(tx);
     });
     series.forEach((sr) => {
@@ -353,7 +356,7 @@
     hero.appendChild(reco);
 
     const wk = card(root, "c4", "Posledních 7 dní", "délka tréninků v minutách");
-    legend(wk, [["těžký den (HIGH)", "var(--s7)"], ["lehký den (LOW)", "var(--s3)"], ["bez označení", "var(--unk)"]]);
+    legend(wk, [["těžký den", "var(--s7)"], ["lehký den", "var(--s3)"], ["bez označení", "var(--unk)"]]);
     bars(wk, (dnes.poslednich7 || []).map((d) => {
       const segs = [];
       const sum = (z) => d.treninky.filter((t) => (t.zatez || null) === z).reduce((a, t) => a + (t.delka_min || 0), 0);
@@ -491,9 +494,9 @@
         x: b.datum, y: b.cas_s, shape: b.metoda === "video" ? "diamond" : "circle",
         color: b.zdroj === "historie" ? "var(--hist)" : (b.metoda === "video" ? "var(--s2)" : "var(--s1)"),
         hollow: !b.platny, op: 1,
-        tip: `<b>${fmtDY(b.datum)}</b><br>${b.vzdalenost_m} m · <b>${num(b.cas_s, 2)} s</b><br>${esc(b.metoda)}${b.zdroj === "historie" ? " · historie" : ""}${b.poznamka ? "<br>" + esc(b.poznamka) : ""}${b.platny ? "" : "<br>neplatný"}` }));
+        tip: `<b>${fmtDY(b.datum)}</b><br>${b.vzdalenost_m} m · <b>${num(b.cas_s, 3)} s</b><br>${esc(b.metoda)}${b.zdroj === "historie" ? " · historie" : ""}${b.poznamka ? "<br>" + esc(b.poznamka) : ""}${b.platny ? "" : "<br>neplatný"}` }));
       scatter(plot, pts, { aria: `časy na ${cur} m` });
-      table(plot, [{ label: "Datum", f: (r) => fmtDY(r.datum) }, { label: "Čas (s)", f: (r) => num(r.cas_s, 2), num: true },
+      table(plot, [{ label: "Datum", f: (r) => fmtDY(r.datum) }, { label: "Čas (s)", f: (r) => num(r.cas_s, 3), num: true },
         { label: "Metoda", key: "metoda" }, { label: "Zdroj", key: "zdroj" }, { label: "Poznámka", key: "poznamka" }],
       R.body.filter((b) => b.vzdalenost_m === cur).slice().reverse());
     };
@@ -509,13 +512,13 @@
     else {
       const t = el("table");
       t.innerHTML = "<thead><tr><th>Vzdálenost</th><th class='num'>Nejlepší</th><th class='num'>70 %</th><th class='num'>80 %</th><th class='num'>90 %</th><th class='num'>95 %</th></tr></thead>" +
-        "<tbody>" + R.procenta.map((r) => `<tr><td>${r.vzdalenost_m} m</td><td class="num"><b>${num(r.nejlepsi, 2)}</b></td><td class="num">${num(r.p70, 2)}</td><td class="num">${num(r.p80, 2)}</td><td class="num">${num(r.p90, 2)}</td><td class="num">${num(r.p95, 2)}</td></tr>`).join("") + "</tbody>";
+        "<tbody>" + R.procenta.map((r) => `<tr><td>${r.vzdalenost_m} m</td><td class="num"><b>${num(r.nejlepsi, 3)}</b></td><td class="num">${num(r.p70, 2)}</td><td class="num">${num(r.p80, 2)}</td><td class="num">${num(r.p90, 2)}</td><td class="num">${num(r.p95, 2)}</td></tr>`).join("") + "</tbody>";
       pc.appendChild(t);
     }
     const vc = card(root, "c5", "Nejlepší časy z videa", "video se měří jinak než stopky, proto zvlášť");
     const vid = Object.entries(R.nejlepsi).filter(([k]) => k.endsWith("|video"));
     if (!vid.length) empty(vc, "Zatím žádné časy z videa – vstupní testy je přinesou.");
-    vid.forEach(([k, v]) => vc.appendChild(el("div", { class: "row" }, `<span class="grow">${k.split("|")[0]} m</span><b>${num(v, 2)} s</b>`)));
+    vid.forEach(([k, v]) => vc.appendChild(el("div", { class: "row" }, `<span class="grow">${k.split("|")[0]} m</span><b>${num(v, 3)} s</b>`)));
   }
 
   function viewZatizeni(root) {
@@ -536,7 +539,7 @@
     bars(c2, Z.map((w) => ({ label: label(w), zero: true, segs: [{ v: w.posilovna_au, color: "var(--s7)" }], tip: `<b>${w.tyden}</b><br>${w.posilovna_au} AU` })),
       { width: 480, height: 170, barW: 18, aria: "posilovna po týdnech" });
     const c3 = card(root, "c6", "Těžké a lehké dny", "počet dní v týdnu");
-    legend(c3, [["těžký (HIGH)", "var(--s7)"], ["lehký (LOW)", "var(--s3)"]]);
+    legend(c3, [["těžký", "var(--s7)"], ["lehký", "var(--s3)"]]);
     bars(c3, Z.map((w) => ({ label: label(w), zero: true, segs: [{ v: w.high, color: "var(--s7)" }, { v: w.low, color: "var(--s3)" }],
       tip: `<b>${w.tyden}</b><br>těžké ${w.high} · lehké ${w.low}` })), { width: 480, height: 170, barW: 18, max: 7, aria: "těžké a lehké dny" });
   }
@@ -550,9 +553,9 @@
     keys.forEach((k) => {
       const c = card(root, "c4", NAZ[k] || k, T[k][0]?.jednotka ? `jednotka: ${T[k][0].jednotka}` : "");
       const pts = T[k].map((r) => ({ x: r.datum, y: r.hodnota, color: r.zdroj === "historie" ? "var(--hist)" : "var(--s7)", op: 1,
-        tip: `<b>${fmtDY(r.datum)}</b><br>${num(r.hodnota, 2)} ${esc(r.jednotka || "")}${r.zdroj === "historie" ? " · historie" : ""}` }));
+        tip: `<b>${fmtDY(r.datum)}</b><br>${num(r.hodnota, 3)} ${esc(r.jednotka || "")}${r.zdroj === "historie" ? " · historie" : ""}` }));
       const last = T[k][T[k].length - 1];
-      c.appendChild(el("div", { class: "tile" }, `<div class="val">${num(last.hodnota, 2)}<small>${esc(last.jednotka || "")}</small></div><div class="sub">naposledy ${fmtDY(last.datum)}</div>`));
+      c.appendChild(el("div", { class: "tile" }, `<div class="val">${num(last.hodnota, 3)}<small>${esc(last.jednotka || "")}</small></div><div class="sub">naposledy ${fmtDY(last.datum)}</div>`));
       if (pts.length > 1) scatter(c, pts, { width: 380, height: 150, vyssiLepsi: true, aria: NAZ[k] || k });
     });
     const gm = card(root, "c6", "Posilovna – nejvyšší zátěž", "z deníku; „reference“ = orientační hodnoty z minulé sezóny");
@@ -582,7 +585,7 @@
     if (!ms.length) empty(ml);
     ms.forEach((m) => ml.appendChild(el("div", { class: "row", style: "margin-bottom:8px" },
       `<span class="badge">${fmtDY(m.datum)}</span><span class="grow">${esc(m.nazev)}</span><span class="meta">za ${Math.round((pd(m.datum) - pd(D.vygenerovano)) / 864e5)} dní</span>`)));
-    const tl = card(root, "c12", "Časová osa fází", "najetím myší uvidíš cíl fáze");
+    const tl = card(root, "c12", "Časová osa fází", hooks.sirkaGrafu ? "" : "najetím myší uvidíš cíl fáze");
     const F = f.faze || [];
     if (!F.length) { empty(tl); return; }
     const W = 1000, H = 120, L = 6, R = 6;
@@ -625,7 +628,7 @@
       hit.addEventListener("mouseleave", hideTip);
       s.appendChild(hit);
     });
-    tl.appendChild(s);
+    if (hooks.sirkaGrafu) { const p = el("div", { class: "posuvne siroka" }); p.appendChild(s); tl.appendChild(p); requestAnimationFrame(() => { p.scrollLeft = now - 160; }); } else tl.appendChild(s);
   }
 
   // ---------- přepínání ----------

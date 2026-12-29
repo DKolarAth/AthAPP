@@ -6,10 +6,10 @@
 <!-- Jen vlastní soubory: žádné knihovny z internetu, žádné sledování. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#6a4ce2">
+<meta name="theme-color" content="#101a2f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trenér">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,23 +18,31 @@
 <title>Trenér</title>
 </head>
 <body>
+<div class="pruh" aria-hidden="true"></div>
 <div class="app">
-  <nav class="sidebar" aria-label="Obrazovky">
-    <div class="logo" aria-hidden="true">60</div>
-    <button class="nav active" data-view="dnes" title="Dnes"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dnes</span></button>
-    <button class="nav" data-view="trenink" title="Zápis tréninku"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/></svg><span>Trénink</span></button>
-    <button class="nav" data-view="plan" title="Tréninkový plán"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M14 14h3M7 18h3"/></svg><span>Plán</span></button>
-    <button class="nav" data-view="vyvoj" title="Vývoj a další přehledy"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Vývoj</span></button>
-    <button class="nav" data-view="pravidla" title="Pravidla trenérů"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/></svg><span>Pravidla</span></button>
+  <nav class="sidebar" inert aria-label="Obrazovky">
+    <button class="nav active" type="button" data-view="dnes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg><span>Dnes</span></button>
+    <button class="nav" type="button" data-view="trenink"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7"/><path d="M12 10v3.5l2 2M10 3h4M12 3v3.5"/></svg><span>Zápis</span></button>
+    <button class="nav" type="button" data-view="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span>Týden</span></button>
+    <button class="nav" type="button" data-view="vyvoj"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span>Další</span></button>
   </nav>
   <main>
-    <header class="top">
-      <div>
+    <header class="stadion" id="hlava">
+      <svg viewBox="0 0 375 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="obloha" x2="0" y2="1"><stop class="o1"/><stop class="o2" offset=".6"/><stop class="o3" offset="1"/></linearGradient>
+          <linearGradient id="tartan" x2="0" y2="1"><stop class="t1"/><stop class="t2" offset="1"/></linearGradient>
+        </defs>
+        <rect width="375" height="240" fill="url(#obloha)"/>
+        <g class="tribuna"><path fill="#eaf0fb" d="M0 96H375V104H0z"/><path class="tr" d="M0 104H375V162H0z"/><g id="lide"></g><path class="tr2" d="M0 160H375V174H0z"/></g>
+        <g class="draha"><path class="h1" d="M0 174H375V182H0z"/><path fill="url(#tartan)" d="M0 182H375V240H0z"/><path stroke="#fff" stroke-width="1.8" opacity=".8" fill="none" d="M0 184H375M0 197H375M0 214H375"/></g>
+        <g id="bezec"></g>
+      </svg>
+      <div class="nadpis">
+        <a class="zpet" id="zpet" hidden></a>
         <h1 id="nadpis">Trenér</h1>
-        <p class="muted" id="podnadpis"></p>
+        <p id="podnadpis"></p>
       </div>
-      <div class="chips" id="hlavicka-chipy"></div>
-      <button class="tl-data" id="tl-data" type="button" aria-label="Data a synchronizace s PC" title="Data a synchronizace s PC">⇅</button>
     </header>
     <div id="upozorneni" aria-live="polite"></div>
     <section class="uvod" id="uvod" hidden></section>
@@ -43,6 +51,8 @@
     <section class="view" id="plan"></section>
     <section class="view" id="vyvoj"></section>
     <section class="view" id="pravidla"></section>
+    <section class="view" id="checkin"></section>
+    <section class="view" id="bolest"></section>
     <section class="view" id="pripravenost"></section>
     <section class="view" id="zavody"></section>
     <section class="view" id="rychlost"></section>

@@ -78,13 +78,17 @@
 
   function popisCile(p) {
     const casti = [];
-    if (p.serie != null) casti.push(`${p.serie} ×`);
+    if (p.serie != null && !(p.serie === 1 && (typeof p.opakovani === "string" || p.vzdalenost_m != null))) casti.push(`${p.serie} ×`);
     if (p.opakovani != null) casti.push(String(p.opakovani));
     if (p.vzdalenost_m != null) casti.push(`× ${p.vzdalenost_m} m`);
-    if (p.rir != null) casti.push(`@ RIR ${p.rir}`);
-    if (p.kg_navrh != null) casti.push(`· ${String(p.kg_navrh).replace(".", ",")} kg`);
-    if (p.pauza) casti.push(/^\d/.test(String(p.pauza)) ? `· pauza ${p.pauza}` : `· ${p.pauza}`);
-    return casti.join(" ");
+    return [casti.join(" "), p.kg_navrh != null ? `${String(p.kg_navrh).replace(".", ",")} kg` : "", p.rir != null ? `RIR ${p.rir}` : "",
+      p.pauza && /\w/.test(p.pauza) && p.pauza !== "bez pauzy" ? (/^\d/.test(String(p.pauza)) ? `pauza ${p.pauza}` : String(p.pauza)) : ""].filter(Boolean).join(", ");
+  }
+
+  // Cílový čas slovy: „16,4 s“, u rozmezí „16,0–17,2 s“. Je to nápověda, nikdy ne hodnota.
+  function cilCasu(p) {
+    const f = (v) => String(v).replace(".", ",");
+    return p.cil_cas ? `${f(p.cil_cas)} s` : p.cil_od && p.cil_do ? `${f(p.cil_od)}–${f(p.cil_do)} s` : null;
   }
 
   // Nová položka konceptu z položky plánu.
@@ -92,7 +96,7 @@
     const druh = druhZapisu(p, plan, hlavni);
     const cvik = najdiCvik(p.cvik, plan);
     const pol = { klic: TRL.noveId(), cvik: cvik ? cvik.id : (p.cvik || null), nazev: (cvik && cvik.nazev) || p.popis || p.cvik || "Cvik",
-      kategorie: kategoriePolozky(p, plan), druh, blok: blok || "", cil: popisCile(p), pauza_s: pauzaS(p.pauza),
+      kategorie: kategoriePolozky(p, plan), druh, blok: blok || "", cil: popisCile(p), cil_cas: cilCasu(p), pauza_s: pauzaS(p.pauza),
       pokyny: (cvik && cvik.pokyny) || [], radky: [] };
     const serie = cele(p.serie) || 1, opak = cele(p.opakovani);
     const radek = () => {
@@ -119,7 +123,7 @@
   // Koncept tréninku z jednotky plánu (nebo prázdný vlastní trénink, když jednotka chybí).
   function novyKoncept(datum, u, plan, typ) {
     const pr = u ? TRL.doporuceni.priznaky(u, plan) : {};
-    const k = { datum, jednotka_kod: u ? u.kod : null, typ: u ? typTreninku(u, plan) : (typ || "jine"),
+    const k = { verze: 2, datum, jednotka_kod: u ? u.kod : null, cil: (u && u.cil) || "", typ: u ? typTreninku(u, plan) : (typ || "jine"),
       zatez: ["HIGH", "LOW"].includes(pr.zatez) ? pr.zatez : null, polozky: [], srpe: null, delka_min: null, poznamka: "",
       zacatek: TRL.casMistne() };
     ((u && u.bloky) || []).forEach((b) => (b.polozky || []).forEach((p) => {
@@ -230,34 +234,59 @@
     if (!TRL.stav.test) await TRL.db.uloz("telefon_dny", TRL.stav.telDny);
   }
 
+  // Napsaný čas úseku bez „Uložit úsek“. Ve starých konceptech (bez verze) čas u neodškrtnutého úseku znamená neplatný pokus.
+  const napsanyCas = (k, p, r) => k.verze === 2 && p.druh === "useky" && r.cas_s != null;
+
   // Rozpracovaný trénink se zobrazí, když je dnešní – nebo starší, ale s něčím odškrtnutým
   // (neuložený trénink ze včerejška se nesmí schovat ani přepsat novým).
   function konceptAktivni(k, dnes) {
     if (!k) return false;
     if (k.datum === dnes) return true;
-    return (k.polozky || []).some((p) => (p.radky || []).some((r) => r.hotovo));
+    return (k.polozky || []).some((p) => (p.radky || []).some((r) => r.hotovo || napsanyCas(k, p, r)));
   }
 
-  TRL.trenink = { kategoriePolozky, druhZapisu, pauzaS, typUseku, novyKoncept, pridejCvik, zaznam, kontrola, uloz, najdiCvik, smaz, konceptAktivni };
+  // ručně napsané číslo: tečka i čárka, bez zaokrouhlení (čas i na tisíciny)
+  function cisloZPole(text, cele) {
+    const t = String(text).trim().replace(",", "."), n = t === "" ? NaN : cele ? parseInt(t, 10) : Number(t);
+    return isNaN(n) ? null : n;
+  }
+  TRL.trenink = { cisloZPole, kategoriePolozky, druhZapisu, pauzaS, typUseku, novyKoncept, pridejCvik, zaznam, kontrola, uloz, najdiCvik, smaz, konceptAktivni };
+
+  // Čas úseku psaný rukou: 16,153 i 16.153. null = prázdné pole, NaN = nejde přečíst.
+  function casZPole(text) {
+    const t = String(text).trim().replace(",", ".");
+    if (t === "") return null;
+    return /^\d{1,3}(\.\d{1,3})?$/.test(t) && Number(t) >= .5 ? Number(t) : NaN;
+  }
+
+  // Napsaný čas je odběhnutý úsek, i když se u něj zapomnělo na „Uložit úsek“.
+  function dopisUseky(k) {
+    k.polozky.forEach((p) => p.radky.forEach((r) => { if (napsanyCas(k, p, r)) r.hotovo = true; }));
+    return k;
+  }
+  Object.assign(TRL.trenink, { typTreninku, casZPole, dopisUseky, cilCasu });
 
   // ------------------------------------------------------------------ zobrazení (jen v aplikaci)
   const TR = window.TR;
   if (!TR) return;
-  const { el, esc, card } = TR;
+  const { el, esc, card, num, hooks } = TR, { cisti, velke } = TR.plan;
   const plan = () => TRL.stav.balicek.plan;
+  const nazevJ = (kod) => ((plan().jednotky || {})[kod] || {}).nazev || kod;
   const fmt = (v) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
+  const tl = (cls, text, klik) => { const b = el("button", { type: "button", class: cls }, esc(text)); if (klik) b.addEventListener("click", klik); return b; };
+  const FAJFKA = '<svg class="fajfka" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const POLE = {
-    useky: [["vzdalenost_m", "m", "dec"], ["cas_s", "čas s", "dec"], ["rpe", "RPE", "rpe"], ["metoda", "měření", "metoda"]],
     serie: [["kg", "kg", "dec"], ["opakovani", "opak.", "int"], ["rir", "RIR", "dec"]],
     plyo: [["kontakty", "kontakty", "int"], ["vzdalenost_m", "délka m", "dec"], ["vyska_cm", "výška cm", "dec"]],
     drily: [["opakovani", "opak.", "int"], ["vzdalenost_m", "m", "dec"], ["rpe", "RPE", "rpe"]],
     sane: [["kg", "kg", "dec"], ["vzdalenost_m", "m", "dec"], ["cas_s", "čas s", "dec"]],
     balistika: [["kg", "kg", "dec"], ["vzdalenost_m", "hod m", "dec"]],
     vydrz: [["cas_s", "výdrž s", "dec"], ["strana", "strana", "strana"]],
-    splneno: [["strana", "strana", "strana"]],
   };
   const METODA_TXT = { ruka: "stopky", video: "video", elektronicky: "elektronicky", nemereno: "neměřeno" };
   const STRANA_TXT = { "": "–", L: "levá", P: "pravá", obe: "obě" };
+  const RPE_VOLBY = [["", "–"]].concat(Array.from({ length: 10 }, (_, j) => [String(j + 1), String(j + 1)]));
+  const vyberHtml = (volby, v) => volby.map(([k, t]) => `<option value="${k}"${String(v == null ? "" : v) === k ? " selected" : ""}>${esc(t)}</option>`).join("");
 
   // --- průběžné ukládání konceptu ---
   let casovacUlozeni = null;
@@ -280,123 +309,227 @@
     const konec = Date.now() + s * 1000;
     const kresli = () => {
       const zbyva = Math.max(0, Math.round((konec - Date.now()) / 1000));
-      lista.innerHTML = zbyva ? `Pauza <b>${Math.floor(zbyva / 60)}:${String(zbyva % 60).padStart(2, "0")}</b> <button type="button">Přeskočit</button>`
-        : "<b>Pauza hotová – další opakování.</b>";
-      const tl = lista.querySelector("button");
-      if (tl) tl.addEventListener("click", () => { clearInterval(casovacPauzy); lista.remove(); });
+      lista.innerHTML = zbyva ? `<span>Pauza</span><b>${Math.floor(zbyva / 60)}:${String(zbyva % 60).padStart(2, "0")}</b><button type="button">Přeskočit</button>`
+        : "<span>Pauza skončila, můžeš dál</span>";
+      const b = lista.querySelector("button");
+      if (b) b.addEventListener("click", () => { clearInterval(casovacPauzy); lista.remove(); });
       if (!zbyva) { clearInterval(casovacPauzy); setTimeout(() => lista.remove(), 4000); }
     };
     kresli();
     casovacPauzy = setInterval(kresli, 1000);
   }
 
-  // --- jeden řádek (opakování / série / pokus) ---
-  function radekEl(pol, r, i) {
-    const w = el("div", { class: `radek radek-${pol.druh}` + (r.hotovo ? " hotovo" : "") + (r.nabeh ? " nabeh" : "") });
-    w.appendChild(el("span", { class: "cislo-radku" }, r.nabeh ? "náb." : String(pol.radky.filter((x) => !x.nabeh).indexOf(r) + 1) + "."));
-    const oznac = () => { r.hotovo = true; w.classList.add("hotovo"); ulozKoncept(); };
-    const pole = pol.druh === "splneno" && !pol.cvik ? [] : POLE[pol.druh];   // rozcvička bez cviku: jen ✓
-    if (!pole.length) w.appendChild(el("span", { class: "grow muted" }, "splněno?"));
-    pole.forEach(([k, popis, typ]) => {
-      let vstup;
-      if (typ === "rpe" || typ === "metoda" || typ === "strana") {
-        const moznosti = typ === "rpe" ? [["", "–"]].concat(Array.from({ length: 10 }, (_, j) => [String(j + 1), String(j + 1)]))
-          : typ === "metoda" ? METODY.map((m) => [m, METODA_TXT[m]]) : Object.entries(STRANA_TXT);
-        vstup = el("select", { "aria-label": popis }, moznosti.map(([v, t]) =>
-          `<option value="${v}"${String(r[k] == null ? "" : r[k]) === v ? " selected" : ""}>${esc(t)}</option>`).join(""));
-        vstup.addEventListener("change", () => { r[k] = vstup.value === "" ? null : typ === "rpe" ? Number(vstup.value) : vstup.value; oznac(); });
-      } else {
-        vstup = el("input", { type: "text", inputmode: typ === "int" ? "numeric" : "decimal", "aria-label": popis, placeholder: popis, value: fmt(r[k]) });
-        vstup.addEventListener("input", () => {
-          const t = vstup.value.trim().replace(",", ".");
-          r[k] = t === "" ? null : typ === "int" ? parseInt(t, 10) : Number(t);
-          if (r[k] !== null && isNaN(r[k])) r[k] = null;
-          oznac();
+  // --- úseky na dráze: jeden velký čas, který se píše; pod ním hotové úseky ---
+  function usekyEl(host, pol, zmena) {
+    const w = el("div", { class: "beh" });
+    host.appendChild(w);
+    let upravuji = null, tik = null;
+    const kresli = (naCas) => {
+      clearInterval(tik); tik = null;
+      w.innerHTML = "";
+      const n = pol.radky.length, dalsi = pol.radky.findIndex((r) => !r.hotovo), i = upravuji === null ? dalsi : upravuji, hotovych = pol.radky.filter((r) => r.hotovo).length;
+      w.appendChild(el("div", { class: "useky-pas", role: "img", "aria-label": `hotovo ${hotovych} z ${n}`, style: `grid-template-columns:repeat(${n}, 1fr)` },
+        pol.radky.map((r, x) => `<i class="${x === i ? "akt" : r.hotovo ? "hot" : ""}"></i>`).join("")));
+      w.appendChild(el("h3", {}, i < 0 ? (n === 1 ? "Úsek je hotový" : `Všech ${n} úseků hotových`) : upravuji === null ? `Úsek ${i + 1} z ${n}` : `Oprava ${i + 1}. úseku`));
+      if (i >= 0) aktualni(pol.radky[i], i, naCas);
+      const hot = pol.radky.map((r, x) => [r, x]).filter(([r]) => r.hotovo);
+      if (hot.length) {
+        const ul = el("ul", { class: "casti hotove" });
+        hot.reverse().forEach(([r, x]) => {
+          const li = el("li"), b = el("button", { type: "button", "aria-label": `Opravit ${x + 1}. úsek` }, `<b>${x + 1}. úsek</b><span>${r.cas_s == null ? "bez času" : `<span class="cis">${num(r.cas_s, 3)} s</span>`}${r.rpe == null ? "" : `, RPE ${esc(r.rpe)}`}</span>`);
+          b.addEventListener("click", () => { upravuji = x; kresli(true); });
+          li.appendChild(b); ul.appendChild(li);
         });
+        w.appendChild(ul);
       }
-      const l = el("label", { class: `pole-radku pole-${k}` }, `<span>${esc(popis)}</span>`);
+      w.appendChild(tl("odkaz-tl", "Přidat úsek", () => {
+        const vzor = pol.radky[n - 1] || {};
+        pol.radky.push({ vzdalenost_m: vzor.vzdalenost_m == null ? null : vzor.vzdalenost_m, start: vzor.start || null, cas_s: null, rpe: null, metoda: vzor.metoda || "ruka", hotovo: false });
+        upravuji = null; ulozKoncept(); zmena(); kresli();
+      }));
+    };
+    function aktualni(r, i, naCas) {
+      const minuly = pol.radky.slice(0, i).reverse().find((x) => x.cas_s != null), puvodni = r.cas_s;
+      const cas = el("div", { class: "cas" }), minus = tl("krok", "−"), plus = tl("krok", "+"), napoveda = el("p", { class: "muted", id: `n-${pol.klic}`, role: "status" });
+      const vstup = el("input", { type: "text", inputmode: "decimal", autocomplete: "off", enterkeyhint: "done", "aria-label": "Čas v sekundách, i na tisíciny", "aria-describedby": napoveda.id, placeholder: minuly ? num(minuly.cas_s, 3) : "0,000", value: fmt(r.cas_s) });
+      const uloz1 = tl("tlacitko siroke", "");
+      let t0 = null;                                          // začátek měření na stopkách
+      minus.setAttribute("aria-label", "O desetinu méně"); plus.setAttribute("aria-label", "O desetinu více");
+      cas.appendChild(minus); cas.appendChild(vstup); cas.appendChild(plus);
+      const popis = () => {
+        const v = casZPole(vstup.value), spatne = Number.isNaN(v);
+        vstup.setAttribute("aria-invalid", String(spatne));
+        napoveda.textContent = spatne ? "Napiš čas jako 16,153 nebo 16.153" : pol.cil_cas ? `Cíl ${pol.cil_cas}` : "Čas napiš, nebo ho nech prázdný";
+        uloz1.textContent = t0 !== null ? "Zastavit a uložit" : upravuji !== null ? "Hotovo" : v === null ? "Uložit bez času" : "Uložit úsek";
+        minus.disabled = plus.disabled = v === null || spatne || t0 !== null;      // doladí naměřený čas, nový nevymyslí
+        return spatne;
+      };
+      const dej = (v) => { r.cas_s = v; if (v !== null && r.metoda === "nemereno") r.metoda = "ruka"; ulozKoncept(); };
+      vstup.addEventListener("input", () => dej(popis() ? puvodni : casZPole(vstup.value)));      // z nečitelného textu nezůstane jeho začátek
+      vstup.addEventListener("focus", () => vstup.select());
+      vstup.addEventListener("keydown", (e) => { if (e.key === "Enter") uloz1.click(); });
+      [[minus, -1], [plus, 1]].forEach(([b, o]) => b.addEventListener("click", () => {
+        const n = Math.max(.5, Math.round((casZPole(vstup.value) + o / 10) * 1000) / 1000);
+        dej(n); vstup.value = fmt(n); popis();
+      }));
+      uloz1.addEventListener("click", () => {
+        if (t0 !== null) zastav();
+        if (popis()) { vstup.focus(); return; }
+        const oprava = upravuji !== null;
+        dej(casZPole(vstup.value));
+        r.hotovo = true;
+        if (!oprava) pol.radky.slice(i + 1).forEach((x) => { if (!x.hotovo) x.metoda = r.metoda; });   // měří se pořád stejně
+        upravuji = null; ulozKoncept();
+        if (!oprava && pol.radky.some((x) => !x.hotovo)) spustPauzu(pol.pauza_s);
+        zmena(); kresli();
+      });
+      w.appendChild(cas); w.appendChild(napoveda); w.appendChild(uloz1);
+
+      const st = tl("tlacitko vedlejsi siroke", "Spustit stopky");
+      // Dokud stopky běží, nejde v tomhle cviku nic jiného než je zastavit, jinak by se čas ztratil.
+      const jen = (ano) => { w.classList.toggle("meri", ano); vstup.disabled = ano; w.querySelectorAll("button").forEach((b) => { if (b !== st && b !== uloz1) b.disabled = ano; }); };
+      function zastav() {
+        clearInterval(tik); tik = null;
+        const s = Math.round((performance.now() - t0) / 10) / 100;     // ruka na stopkách: setiny stačí
+        t0 = null; jen(false); st.classList.remove("bezi"); st.textContent = "Spustit stopky";
+        if (s >= .5) { dej(s); vstup.value = fmt(s); }
+        popis();
+      }
+      st.addEventListener("click", () => {
+        if (t0 === null) {
+          t0 = performance.now(); st.classList.add("bezi"); jen(true); popis();
+          tik = setInterval(() => { st.textContent = `Zastavit ${((performance.now() - t0) / 1000).toFixed(1).replace(".", ",")} s`; }, 100);
+        } else zastav();
+      });
+      w.appendChild(st);
+
+      const vic = el("div", { class: "radek" }), pole = (cls, l, v) => { const o = el("label", { class: `pole-radku ${cls}` }, `<span>${l}</span>`); o.appendChild(v); vic.appendChild(o); return v; };
+      pole("", "Metrů", el("input", { type: "text", inputmode: "decimal", value: fmt(r.vzdalenost_m) })).addEventListener("input", (e) => {
+        const v = cisloZPole(e.target.value, false), puvodni = r.vzdalenost_m;
+        pol.radky.slice(i).forEach((x) => { if (x === r || (!x.hotovo && x.vzdalenost_m === puvodni)) x.vzdalenost_m = v; }); ulozKoncept();
+      });
+      pole("", "Úsilí 1–10", el("select", {}, vyberHtml(RPE_VOLBY, r.rpe))).addEventListener("change", (e) => { r.rpe = e.target.value ? Number(e.target.value) : null; ulozKoncept(); });
+      pole("", "Měření", el("select", {}, vyberHtml(METODY.map((m) => [m, METODA_TXT[m]]), r.metoda))).addEventListener("change", (e) => { r.metoda = e.target.value; ulozKoncept(); });
+      w.appendChild(vic);
+      if (upravuji !== null) w.appendChild(tl("odkaz-tl", "Tenhle úsek neplatí", () => { r.hotovo = false; r.cas_s = null; upravuji = null; ulozKoncept(); zmena(); kresli(); }));
+      popis();
+      if (naCas) vstup.focus();
+    }
+    kresli();
+  }
+
+  // --- jeden řádek (série / pokus) ---
+  function radekEl(pol, r, zmena) {
+    const w = el("div", { class: "radek" + (r.hotovo ? " hotovo" : "") + (r.nabeh ? " nabeh" : "") });
+    w.appendChild(el("span", { class: "cislo-radku" }, r.nabeh ? "náběh" : String(pol.radky.filter((x) => !x.nabeh).indexOf(r) + 1)));
+    const ok = el("button", { type: "button", class: "hotovo-tl", "aria-label": "Hotovo", "aria-pressed": String(!!r.hotovo) }, FAJFKA);
+    const oznac = (ano, pise) => { r.hotovo = ano; w.classList.toggle("hotovo", ano); ok.setAttribute("aria-pressed", String(ano)); ulozKoncept(); zmena(pise); };
+    POLE[pol.druh].forEach(([k, popis, typ]) => {
+      let vstup;
+      if (typ === "rpe" || typ === "strana") {
+        vstup = el("select", { "aria-label": popis }, vyberHtml(typ === "rpe" ? RPE_VOLBY : Object.entries(STRANA_TXT), r[k]));
+        vstup.addEventListener("change", () => { r[k] = vstup.value === "" ? null : typ === "rpe" ? Number(vstup.value) : vstup.value; oznac(true, true); });
+      } else {
+        vstup = el("input", { type: "text", inputmode: typ === "int" ? "numeric" : "decimal", "aria-label": popis, value: fmt(r[k]) });
+        vstup.addEventListener("input", () => { r[k] = cisloZPole(vstup.value, typ === "int"); oznac(true, true); });
+      }
+      const l = el("label", { class: "pole-radku" }, `<span>${esc(popis)}</span>`);
       l.appendChild(vstup);
       w.appendChild(l);
     });
-    if (pol.druh === "useky") {                           // stopky
-      const st = el("button", { type: "button", class: "stopky", "aria-label": "stopky" }, "⏱");
-      let t0 = null, tik = null;
-      st.addEventListener("click", () => {
-        if (t0 === null) {
-          t0 = performance.now();
-          st.classList.add("bezi");
-          tik = setInterval(() => { st.textContent = ((performance.now() - t0) / 1000).toFixed(2).replace(".", ","); }, 50);
-        } else {
-          clearInterval(tik);
-          r.cas_s = Math.round((performance.now() - t0) / 10) / 100;
-          t0 = null;
-          st.classList.remove("bezi");
-          st.textContent = "⏱";
-          const vstup = w.querySelector('input[aria-label="čas s"]');
-          if (vstup) vstup.value = fmt(r.cas_s);
-          oznac();
-          spustPauzu(pol.pauza_s);
-        }
-      });
-      w.appendChild(st);
-    }
-    const ok = el("button", { type: "button", class: "hotovo-tl", "aria-label": "hotovo", "aria-pressed": String(!!r.hotovo) }, "✓");
-    ok.addEventListener("click", () => {
-      r.hotovo = !r.hotovo;
-      w.classList.toggle("hotovo", r.hotovo);
-      ok.setAttribute("aria-pressed", String(r.hotovo));
-      ulozKoncept();
-      if (r.hotovo) spustPauzu(pol.pauza_s);
-    });
+    ok.addEventListener("click", () => { oznac(!r.hotovo); if (r.hotovo) spustPauzu(pol.pauza_s); });
     w.appendChild(ok);
     return w;
   }
 
-  function polozkaEl(root, pol) {
-    const c = card(root, "c12 polozka-treninku");
-    c.appendChild(el("div", { class: "hd" }, `<h2>${esc(pol.nazev)}</h2><span class="muted">${esc(pol.blok)}</span>`));
-    if (pol.cil) c.appendChild(el("p", { class: "muted cil" }, esc(pol.cil)));
-    if (pol.pokyny.length) {
-      const d = el("details", { class: "pokyny" });
-      d.appendChild(el("summary", {}, "Na co myslet"));
-      d.appendChild(el("ul", {}, pol.pokyny.map((x) => `<li>${esc(x)}</li>`).join("")));
-      c.appendChild(d);
-    }
+  function radkyEl(host, pol, zmena) {
     const radky = el("div", { class: "radky" });
-    pol.radky.forEach((r, i) => radky.appendChild(radekEl(pol, r, i)));
-    c.appendChild(radky);
-    if (pol.druh !== "splneno") {
-      const dalsi = el("button", { type: "button", class: "tlacitko vedlejsi" }, "+ opakování");
-      dalsi.addEventListener("click", () => {
-        const vzor = pol.radky.filter((x) => !x.nabeh).slice(-1)[0] || {};
-        const r = Object.assign({}, vzor, { hotovo: false, cas_s: null, rpe: vzor.rpe === undefined ? undefined : null });
-        Object.keys(r).forEach((k) => r[k] === undefined && delete r[k]);
-        pol.radky.push(r);
-        radky.appendChild(radekEl(pol, r, pol.radky.length - 1));
-        ulozKoncept();
-      });
-      c.appendChild(dalsi);
-    }
+    pol.radky.forEach((r) => radky.appendChild(radekEl(pol, r, zmena)));
+    host.appendChild(radky);
+    host.appendChild(tl("odkaz-tl", pol.druh === "serie" ? "Přidat sérii" : "Přidat pokus", () => {
+      const vzor = pol.radky.filter((x) => !x.nabeh).slice(-1)[0] || {};
+      const r = Object.assign({}, vzor, { hotovo: false });
+      ["cas_s", "rpe"].forEach((k) => { if (k in r) r[k] = null; });
+      pol.radky.push(r);
+      radky.appendChild(radekEl(pol, r, zmena));
+      ulozKoncept(); zmena();
+    }));
+  }
+
+  // Rozcvička a jiné položky bez čísel: jedno klepnutí na řádek.
+  function odskrtavaniEl(host, pols, zmena) {
+    const ul = el("ul", { class: "odskrtnout" });
+    pols.forEach((pol) => {
+      const r = pol.radky[0], li = el("li"), b = el("button", { type: "button", "aria-pressed": String(!!r.hotovo) },
+        `<span class="ctverec">${FAJFKA}</span><span><b>${esc(pol.nazev)}</b>${pol.cil ? `<span class="muted">${esc(pol.cil)}</span>` : ""}</span>`);
+      b.addEventListener("click", () => { const ano = !pol.radky.every((x) => x.hotovo); pol.radky.forEach((x) => { x.hotovo = ano; }); b.setAttribute("aria-pressed", String(ano)); ulozKoncept(); zmena(); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+    host.appendChild(ul);
+  }
+
+  // Skupiny na obrazovce: položky jen na odškrtnutí z jednoho bloku patří k sobě, ostatní stojí samy.
+  function skupiny(polozky) {
+    const out = [];
+    polozky.forEach((p) => {
+      const g = out[out.length - 1];
+      if (p.druh === "splneno" && g && g.odskrt && g.blok === p.blok) g.pols.push(p);
+      else out.push({ odskrt: p.druh === "splneno", blok: p.blok, pols: [p] });
+    });
+    return out;
+  }
+
+  // Otevřená je jen skupina, na které se pracuje; když je hotová, otevře se další.
+  function kartySkupin(root, k) {
+    const sk = skupiny(k.polozky).map((g) => ({ g, stav: () => { const r = g.pols.flatMap((p) => p.radky); return [r.filter((x) => x.hotovo).length, r.length]; } }));
+    const hotova = (s) => { const [a, b] = s.stav(); return b > 0 && a === b; };
+    sk.forEach((s, i) => {
+      const { g } = s, c = card(root, "c12 polozka-treninku"), det = el("details"), pocet = el("span", { class: "pocet" });
+      const nazev = g.odskrt ? String(g.blok || "Příprava").replace(/\s*\([^()]*\)/g, "").replace(/\s+W\d+$/, "") : g.pols[0].nazev;
+      const sum = el("summary", {}, `<span class="co"><b>${esc(nazev)}</b>${!g.odskrt && g.pols[0].cil ? `<span class="muted">${esc(g.pols[0].cil)}</span>` : ""}</span>`);
+      sum.appendChild(pocet); det.appendChild(sum); c.appendChild(det);
+      s.det = det;
+      const ukaz = () => { const [a, b] = s.stav(); pocet.innerHTML = a === b && b ? `${FAJFKA}<span class="jen-ctecka">hotovo</span>` : `<span class="jen-ctecka">hotovo </span>${a} z ${b}`; };
+      let bylaHotova = hotova(s);
+      const zmena = (pise) => {
+        ukaz();
+        if (pise) return;                                     // karta se nesmí zavřít uprostřed psaní
+        if (hotova(s) && !bylaHotova) { det.open = false; const dal = sk.slice(i + 1).find((x) => !hotova(x)); if (dal) { dal.det.open = true; dal.det.scrollIntoView({ block: "center" }); } }
+        bylaHotova = hotova(s);
+      };
+      if (g.odskrt) odskrtavaniEl(det, g.pols, zmena);
+      else {
+        const pol = g.pols[0];
+        if (pol.druh === "useky") usekyEl(det, pol, zmena); else radkyEl(det, pol, zmena);
+        if (pol.pokyny.length) {
+          const d = el("details", { class: "detail" });
+          d.appendChild(el("summary", {}, "Na co myslet"));
+          d.appendChild(el("ul", {}, pol.pokyny.map((x) => `<li>${esc(cisti(x))}</li>`).join("")));
+          det.appendChild(d);
+        }
+      }
+      ukaz();
+    });
+    const prvni = sk.find((s) => !hotova(s));
+    if (prvni) prvni.det.open = true;
   }
 
   function kartaPridat(root, k) {
-    const c = card(root, "c12", "+ cvik");
-    const hledani = el("input", { type: "search", placeholder: "hledat v databázi cviků", "aria-label": "hledat cvik" });
-    const l = el("label", { class: "pole" });
-    l.appendChild(hledani);
-    c.appendChild(l);
-    const vysl = el("div", { class: "vysledky" });
-    c.appendChild(vysl);
+    const c = card(root, "c12 polozka-treninku"), det = el("details", k.polozky.length ? {} : { open: "" });
+    det.appendChild(el("summary", {}, "<b>Přidat cvik</b>"));
+    const hledani = el("input", { type: "search", placeholder: "Najdi cvik", "aria-label": "Hledat cvik" }), l = el("label", { class: "pole" }), vysl = el("div", { class: "vysledky" });
+    l.appendChild(hledani); det.appendChild(l); det.appendChild(vysl); c.appendChild(det);
     hledani.addEventListener("input", () => {
       const q = TRL.bezDiakritiky(hledani.value.trim());
       vysl.innerHTML = "";
       if (q.length < 2) return;
-      (plan().cviky || []).filter((cv) => [cv.id, cv.nazev, cv.nazev_en].concat(cv.aliasy || [])
-        .some((x) => x && TRL.bezDiakritiky(x).includes(q))).slice(0, 12).forEach((cv) => {
-        const b = el("button", { type: "button", class: "odkaz-karta" }, `<b>${esc(cv.nazev)}</b><span>${esc(cv.kategorie)}</span>`);
+      const nalez = (plan().cviky || []).filter((cv) => [cv.id, cv.nazev, cv.nazev_en].concat(cv.aliasy || []).some((x) => x && TRL.bezDiakritiky(x).includes(q))).slice(0, 12);
+      nalez.forEach((cv) => {
+        const b = el("button", { type: "button", class: "odkaz-karta" }, `<b>${esc(cv.nazev)}</b>`);
         b.addEventListener("click", () => { pridejCvik(k, cv.id, plan()); ulozKoncept(); TR.go("trenink"); });
         vysl.appendChild(b);
       });
+      if (!nalez.length) vysl.appendChild(el("p", { class: "muted" }, "Takový cvik v databázi není."));
     });
   }
 
@@ -404,71 +537,69 @@
     const c = card(root, "c12", "Konec tréninku");
     const rpe = ((plan().skaly || {}).rpe) || {};
     const f = el("div", { class: "formular" });
-    f.appendChild(el("label", { class: "pole" }, "Náročnost celé jednotky (RPE 1–10)<select name=\"srpe\"><option value=\"\">–</option>" +
+    f.appendChild(el("label", { class: "pole" }, "Jak náročný byl celý trénink<select name=\"srpe\"><option value=\"\">vyber</option>" +
       Array.from({ length: 10 }, (_, j) => j + 1).map((j) => `<option value="${j}"${k.srpe === j ? " selected" : ""}>${j}${rpe[j] ? " – " + esc(rpe[j]) : ""}</option>`).join("") + "</select>"));
-    f.appendChild(el("label", { class: "pole" }, `Délka (min)<input name="delka_min" type="text" inputmode="numeric" value="${fmt(k.delka_min)}">`));
+    f.appendChild(el("label", { class: "pole" }, `Délka v minutách<input name="delka_min" type="text" inputmode="numeric" value="${fmt(k.delka_min)}">`));
     f.appendChild(el("label", { class: "pole" }, `Poznámka<textarea name="poznamka" rows="2">${esc(k.poznamka || "")}</textarea>`));
     f.querySelector("[name=srpe]").addEventListener("change", (e) => { k.srpe = e.target.value ? Number(e.target.value) : null; ulozKoncept(); });
     f.querySelector("[name=delka_min]").addEventListener("input", (e) => { const v = parseInt(e.target.value, 10); k.delka_min = isNaN(v) ? null : v; ulozKoncept(); });
     f.querySelector("[name=poznamka]").addEventListener("input", (e) => { k.poznamka = e.target.value; ulozKoncept(); });
     const zprava = el("p", { class: "zprava", role: "status" });
-    const ulozit = el("button", { type: "button", class: "tlacitko" }, "Uložit trénink");
-    ulozit.addEventListener("click", TRL.jednou(async () => {
-      const z = zaznam(k);
+    const ulozit = tl("tlacitko siroke", "Uložit trénink", TRL.jednou(async () => {
+      if (document.querySelector('.cas [aria-invalid="true"]')) { zprava.textContent = "Jeden čas nejde přečíst. Napiš ho jako 16,153."; return; }
+      if (document.querySelector(".beh.meri")) { zprava.textContent = "Stopky ještě běží. Nejdřív je zastav."; return; }
+      const z = zaznam(dopisUseky(k));
       const chyby = kontrola(z);
-      if (!z.useky && !z.serie && !z.cviky && k.delka_min == null) chyby.push("zatím nic zapsaného (odškrtni hotová opakování ✓)");
+      if (!z.useky && !z.serie && !z.cviky && k.delka_min == null) chyby.push("zatím nic zapsaného, odškrtni aspoň jednu věc nebo napiš délku");
       if (chyby.length) { zprava.textContent = "Zkontroluj: " + chyby.join("; ") + "."; return; }
       ulozit.disabled = true;
       await uloz(k.datum, z);
       TRL.stav.koncept = null;
       if (!TRL.stav.test) await TRL.db.uloz("koncept", null);
       TRL.upozorneniExport();
-      TRL.oznam("Trénink uložen do telefonu. Do PC ho dostaneš exportem.");
+      TRL.oznam("Trénink je uložený v telefonu. Do počítače ho dostaneš exportem.");
       TR.go("dnes");
     }));
     f.appendChild(ulozit);
     f.appendChild(zprava);
+    f.appendChild(tl("odkaz-tl", "Zahodit rozepsaný trénink", () => {
+      if (!window.confirm("Zahodit rozepsaný trénink? Zapsané hodnoty se smažou.")) return;
+      TRL.stav.koncept = null;
+      ulozKoncept();
+      TR.go("trenink");
+    }));
     c.appendChild(f);
   }
 
   function vyber(root) {
-    const s = TRL.stav;
-    const { dop } = TRL.dnes.vypocet(s.dnes);
-    const c = card(root, "c12", "Co dnes trénuješ?");
+    const s = TRL.stav, { dop } = TRL.dnes.vypocet(s.dnes);
+    hooks.hlava("Zápis", "Co dnes trénuješ?");
+    const c = card(root, "c12"), zacni = (u, typ) => { s.koncept = novyKoncept(s.dnes, u, plan(), typ); ulozKoncept(); TR.go("trenink"); };
     const jednotky = (dop.doporuceno || []).filter((u) => u.kod !== "VOLNO");
     jednotky.forEach((u) => {
-      const j = (plan().jednotky || {})[u.kod] || {};
-      const b = el("button", { type: "button", class: "odkaz-karta" }, `<b>${esc(u.kod)} ${esc(j.nazev || "")}</b><span>${dop.zmeny.length ? "doporučeno dnes" : "podle plánu"}</span>`);
-      b.addEventListener("click", () => { s.koncept = novyKoncept(s.dnes, u, plan()); ulozKoncept(); TR.go("trenink"); });
-      c.appendChild(b);
+      c.appendChild(el("h2", {}, esc(nazevJ(u.kod))));
+      if (u.cil) c.appendChild(el("p", { class: "muted" }, esc(cisti(u.cil))));
+      c.appendChild(tl("tlacitko siroke", "Začít trénink", () => zacni(u)));
     });
-    if (!jednotky.length) c.appendChild(el("p", { class: "muted" }, "Na dnešek není v plánu trénink."));
-    const vl = el("div", { class: "formular" });
-    vl.appendChild(el("label", { class: "pole" }, "Vlastní trénink<select name=\"typ\">" +
-      TYPY_TRENINKU.map((t) => `<option value="${t}">${esc((TR.TYP || {})[t] || t)}</option>`).join("") + "</select>"));
-    const tl = el("button", { type: "button", class: "tlacitko vedlejsi" }, "Začít vlastní trénink");
-    tl.addEventListener("click", () => { s.koncept = novyKoncept(s.dnes, null, plan(), vl.querySelector("select").value); ulozKoncept(); TR.go("trenink"); });
-    vl.appendChild(tl);
-    c.appendChild(vl);
+    if (!jednotky.length) c.appendChild(el("p", {}, "Na dnešek není v plánu trénink."));
+    const vl = card(root, "c12", "Něco jiného"), f = el("div", { class: "formular" });
+    f.appendChild(el("label", { class: "pole" }, "Druh tréninku<select name=\"typ\">" + TYPY_TRENINKU.map((t) => `<option value="${t}">${esc((TR.TYP || {})[t] || t)}</option>`).join("") + "</select>"));
+    f.appendChild(tl("tlacitko vedlejsi siroke", "Začít vlastní trénink", () => zacni(null, f.querySelector("select").value)));
+    vl.appendChild(f);
     const ulozene = ((s.telDny[s.dnes] || {}).treninky || []);
-    if (ulozene.length) {
-      const u = card(root, "c12", "Dnes zapsáno v telefonu");
-      const ul = el("ul", { class: "ulozene" });
-      ulozene.forEach((t) => {
-        const li = el("li", {}, `<b>${esc((TR.TYP || {})[t.typ] || t.typ)}</b>${t.jednotka_kod ? " " + esc(t.jednotka_kod) : ""}` +
-          `${t.srpe != null ? " · RPE " + esc(t.srpe) : ""}${t.delka_min != null ? " · " + esc(t.delka_min) + " min" : ""}` +
-          ` · ${(t.useky || []).length} úseků, ${(t.serie || []).length} sérií, ${(t.cviky || []).length} dalších cviků `);
-        const sm = el("button", { type: "button", class: "odkaz-tl" }, "Smazat");
-        sm.addEventListener("click", async () => {
-          if (!window.confirm("Smazat tento trénink z telefonu? (Když už je naimportovaný v PC, smaž ho i tam.)")) return;
-          await smaz(s.dnes, t.id);
-          TR.go("trenink");
-        });
-        li.appendChild(sm);
-        ul.appendChild(li);
-      });
-      u.appendChild(ul);
-    }
+    if (!ulozene.length) return;
+    const u = card(root, "c12", "Dnes zapsáno v telefonu"), ul = el("ul", { class: "casti" });
+    ulozene.forEach((t) => {
+      const pocty = [[t.useky, "úseky"], [t.serie, "série"], [t.cviky, "další cviky"]].filter(([l]) => (l || []).length).map(([l, n]) => `${n} ${l.length}`);
+      const li = el("li", {}, `<span class="co"><b>${esc(t.jednotka_kod ? nazevJ(t.jednotka_kod) : (TR.TYP || {})[t.typ] || t.typ)}</b><span class="muted">${esc(velke([t.delka_min != null ? `${t.delka_min} min` : "", t.srpe != null ? `náročnost ${t.srpe} z 10` : ""].concat(pocty).filter(Boolean).join(", ")))}</span></span>`);
+      li.appendChild(tl("odkaz-tl", "Smazat", async () => {
+        if (!window.confirm("Smazat tenhle trénink z telefonu? Jestli už je v počítači, smaž ho i tam.")) return;
+        await smaz(s.dnes, t.id);
+        TR.go("trenink");
+      }));
+      ul.appendChild(li);
+    });
+    u.appendChild(ul);
   }
 
   // #trenink/AKC-3 = rovnou začít zápis dnešní jednotky (odkaz z obrazovky Dnes).
@@ -480,29 +611,15 @@
     }
     const k = s.koncept;
     if (!konceptAktivni(k, s.dnes)) { vyber(root); return ""; }
-    const h = card(root, "c12");
-    if (k.datum !== s.dnes) {
-      h.appendChild(el("p", { class: "upozorneni-text" }, `Neuložený trénink z ${esc(TR.fmtDY(k.datum))}. Ulož ho (zapíše se k tomu dni), nebo zahoď.`));
-    }
-    const j = (plan().jednotky || {})[k.jednotka_kod] || {};
-    h.appendChild(el("div", { class: "hd" }, `<h2>${esc(k.jednotka_kod ? k.jednotka_kod + " " + (j.nazev || "") : "Vlastní trénink")}</h2>` +
-      `<span class="muted">${esc((TR.TYP || {})[k.typ] || k.typ)}</span>`));
-    h.appendChild(el("p", { class: "muted" }, "Zapisuj průběžně; každé opakování odškrtni ✓ (spustí se pauza). Rozpracovaný trénink zůstane uložený i po zavření aplikace."));
-    const zrusit = el("button", { type: "button", class: "tlacitko vedlejsi" }, "Zahodit rozpracovaný");
-    zrusit.addEventListener("click", () => {
-      if (!window.confirm("Zahodit rozpracovaný trénink? Zapsané hodnoty se smažou.")) return;
-      s.koncept = null;
-      ulozKoncept();
-      TR.go("trenink");
-    });
-    h.appendChild(zrusit);
-    k.polozky.forEach((p) => polozkaEl(root, p));
+    hooks.hlava(k.jednotka_kod ? nazevJ(k.jednotka_kod) : "Vlastní trénink", cisti(k.cil) || (TR.TYP || {})[k.typ] || "");
+    if (k.datum !== s.dnes) card(root, "c12").appendChild(el("p", {}, `Tohle je neuložený trénink z ${esc(TR.fmtDY(k.datum))}. Ulož ho, zapíše se k tomu dni, nebo ho dole zahoď.`));
+    kartySkupin(root, k);
     kartaPridat(root, k);
     kartaKonec(root, k);
     return "";
   }
 
-  TR.TITLES.trenink = "Trénink";
+  TR.TITLES.trenink = "Zápis";
   TR.VIEWS.trenink = viewTrenink;
   TR.FRESH.add("trenink");
 })();

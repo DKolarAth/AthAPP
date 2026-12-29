@@ -1,4 +1,4 @@
-// Mobilní pohledy „Vývoj“ (rozcestník na grafy z PC) a „Data“ (import balíčku, export do PC).
+// Mobilní pohledy „Další“ (cesta ke grafům z PC, pravidlům a přenosu) a „Data“ (import balíčku, export do PC).
 (function () {
   "use strict";
   const TR = window.TR, TRL = window.TRL;
@@ -10,32 +10,25 @@
     return `${TR.fmtDY(d)}${t ? " " + t.slice(0, 5) : ""}`;
   };
 
-  // ---------- Vývoj ----------
+  // ---------- Další: grafy, závody, pravidla a přenos dat ----------
   const PREHLEDY = [
-    ["pripravenost", "Připravenost", "Skóre připravenosti, spánek, HRV a klidový tep v čase."],
-    ["zavody", "Závody", "Výsledky z atletika.cz, vývoj časů a „Kde ztrácím“."],
-    ["rychlost", "Rychlost", "Časy úseků a testů rychlosti."],
-    ["zatizeni", "Zatížení", "Objem a intenzita tréninků po týdnech."],
-    ["testy", "Testy a zdraví", "Silové maximum, testy a bolesti."],
-    ["cesta", "Cesta k cíli", "Fáze přípravy až k cílové sezóně."],
-    ["cviky", "Cviky", "Databáze cviků s pokyny."],
+    ["", [["data", "Přenos dat s počítačem", "Nahrát nový plán a poslat zápisy zpátky."], ["pravidla", "Pravidla trenérů", "Podle čeho se plán řídí."], ["cviky", "Cviky", "Jak se který dělá."]]],
+    ["Jak se vyvíjíš", [["pripravenost", "Připravenost", "Spánek, HRV a klidový tep."], ["zavody", "Závody", "Výsledky a kde ztrácíš."], ["rychlost", "Rychlost", "Časy úseků a testů."],
+      ["zatizeni", "Zatížení", "Kolik a jak těžce po týdnech."], ["testy", "Testy a zdraví", "Silové maximum, testy a bolest."],
+      ["cesta", "Cesta k cíli", "Fáze přípravy až k cílové sezóně."]]],
   ];
 
-  TR.TITLES.vyvoj = "Vývoj";
+  TR.TITLES.vyvoj = "Další";
   TR.VIEWS.vyvoj = function (root) {
-    const b = TRL.stav.balicek;
-    const info = card(root, "c12");
-    info.appendChild(el("p", { class: "muted" },
-      `Grafy jsou z PC k ${esc(fmtCas(b.vytvoreno))}. Záznamy z telefonu se v nich objeví po exportu do PC a novém balíčku.`));
-    const mrizka = el("div", { class: "rozcestnik" });
-    PREHLEDY.forEach(([id, nazev, popis]) => {
-      mrizka.appendChild(el("a", { class: "odkaz-karta", href: "#" + id }, `<b>${esc(nazev)}</b><span>${esc(popis)}</span>`));
+    PREHLEDY.forEach(([nadpis, odkazy]) => {
+      const c = card(root, "c12", nadpis), ul = el("ul", { class: "seznam" });
+      odkazy.forEach(([id, nazev, popis]) => ul.appendChild(el("li", {}, `<a href="#${id}"><b>${esc(nazev)}</b><span class="muted">${esc(popis)}</span></a>`)));
+      c.appendChild(ul);
     });
-    info.appendChild(mrizka);
   };
 
   // ---------- Data a synchronizace ----------
-  TR.TITLES.data = "Data a synchronizace";
+  TR.TITLES.data = "Přenos dat";
   TR.FRESH.add("data");
   TR.VIEWS.data = function (root) {
     const s = TRL.stav, b = s.balicek;
@@ -84,19 +77,4 @@
         ` Zařízení: ${String(s.nastaveni.zarizeni).slice(0, 8)}…`;
     });
   };
-
-  // ---------- podnadpis: co je spočítané v telefonu a co jsou data z PC ----------
-  const ZIVE = ["dnes", "trenink", "data", "pravidla"];
-  const DNY = ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"];
-  const pod = document.getElementById("podnadpis");
-  function podnadpis() {
-    const v = (document.querySelector(".view.active") || {}).id || "dnes";
-    const s = TRL.stav;
-    const den = `${DNY[TR.pd(s.dnes).getUTCDay()]} ${TR.fmtDY(s.dnes)}`;
-    const t = v === "pravidla" ? `${den} · pravidla z PC k ${fmtCas(s.balicek.vytvoreno)}`
-      : ZIVE.includes(v) ? `${den} · počítáno v telefonu` : `${den} · data z PC k ${fmtCas(s.balicek.vytvoreno)}`;
-    if (pod.textContent !== t) pod.textContent = t;
-  }
-  new MutationObserver(podnadpis).observe(pod, { childList: true, characterData: true, subtree: true });
-  podnadpis();
 })();
