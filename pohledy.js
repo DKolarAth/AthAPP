@@ -17,7 +17,7 @@
     ["rychlost", "Rychlost", "Časy úseků a testů rychlosti."],
     ["zatizeni", "Zatížení", "Objem a intenzita tréninků po týdnech."],
     ["testy", "Testy a zdraví", "Silové maximum, testy a bolesti."],
-    ["cesta", "Cesta 2028", "Fáze přípravy až k hale 2028."],
+    ["cesta", "Cesta k cíli", "Fáze přípravy až k cílové sezóně."],
     ["cviky", "Cviky", "Databáze cviků s pokyny."],
   ];
 
@@ -42,7 +42,7 @@
     const pc = card(root, "c6", "Balíček z PC");
     pc.appendChild(el("p", {}, `Vytvořen ${esc(fmtCas(b.vytvoreno))} (den na PC ${esc(TR.fmtDY(b.dnes_pc))}).`));
     pc.appendChild(el("p", { class: "muted" },
-      "Nový balíček: na PC <code>python app/trener.py mobil-export</code>, pak ho tady vyber z iCloud Drive/Trener."));
+      "Nový balíček: na PC <code>python app/trener.py mobil-export</code>, přenes ho ze složky <code>prenos</code> do telefonu a tady ho vyber."));
     const lbl = el("label", { class: "tlacitko" }, 'Importovat balíček<input type="file" accept=".json,application/json" hidden>');
     pc.appendChild(lbl);
     const zpr1 = el("p", { class: "muted zprava" });
@@ -61,7 +61,7 @@
       n + (den.checkin ? 1 : 0) + (den.treninky || []).length + (den.bolest || []).length, 0);
     ven.appendChild(el("p", {}, `Záznamy z telefonu: <b>${pocet}</b> · poslední export: <b>${esc(fmtCas(s.nastaveni.posledni_export))}</b>`));
     ven.appendChild(el("p", { class: "muted" },
-      "Export obsahuje tvoje záznamy z posledních 30 dní. Ulož ho do iCloud Drive/Trener a na PC spusť " +
+      "Export obsahuje tvoje záznamy z posledních 30 dní. Na PC ho ulož do složky <code>prenos</code> a spusť " +
       "<code>python app/trener.py mobil-import</code>. Opakovaný import nic nezdvojí."));
     const tl = el("button", { class: "tlacitko", type: "button" }, "Exportovat");
     ven.appendChild(tl);

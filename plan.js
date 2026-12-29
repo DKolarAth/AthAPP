@@ -7,7 +7,8 @@
   const DNY = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
   const MESICE = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"];
   const MES3 = ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"];
-  const ROLE = { fyzio: "Fyzioterapeut", sprint: "Trenér sprintu", sc: "Kondiční trenér (S&C)" };
+  const ROLE = { fyzio: "Fyzioterapeut", psycho: "Psycholog", sprint: "Trenér sprintu", sc: "Kondiční trenér (S&C)",
+    biomech: "Biomechanik", vyziva: "Nutriční terapeut" };
   const VERDIKT = { ok: "souhlas", uprava: "úprava", stop: "stop" };
   const TYP_TYDNE = { zatez: ["zátěž", "var(--s7)"], odlehceni: ["odlehčení", "var(--int-lo)"], pauza: ["pauza", "var(--unk)"],
     ladeni: ["ladění", "var(--s3)"], zavodni: ["závodní", "var(--s2)"], prechod: ["přechod", "var(--hist)"] };
@@ -48,6 +49,15 @@
   const DNY_PLANU = (P && P.dny) || {};
   const SKUT = (P && P.skutecnost_dny) || {};
   const nazevJ = (kod) => (JED[kod] && JED[kod].nazev) || kod;
+  // Co ten den opravdu platí: dnes doporučení podle připravenosti, jindy plán. Měsíc, týden i den to berou odsud.
+  const bezVolna = (us) => (us || []).filter((u) => u.kod !== "VOLNO");
+  const zmenaDnes = (d) => (d === dnes && P && P.doporuceni && P.doporuceni.doporuceno && (P.doporuceni.zmeny || []).length ? P.doporuceni : null);
+  const jednotkyDne = (d) => { const x = zmenaDnes(d); return x ? x.doporuceno : (DNY_PLANU[d] || {}).jednotky || []; };
+  const zatezDne = (d) => {
+    const us = bezVolna(jednotkyDne(d));
+    return !zmenaDnes(d) ? DNY_PLANU[d].zatez : !us.length ? "VOLNO" : us.some((u) => (JED[u.kod] || {}).zatez === "HIGH") ? "HIGH" : "LOW";
+  };
+  const zatezHtml = (d) => { const z = zatezDne(d); return `<span class="zatez z-${esc(z)}">${z === "VOLNO" ? "volno" : esc(z)}</span>`; };
   const kodyHtml = (us) => (us || []).map((u) => `<b>${esc(u.kod)}</b> ${esc(nazevJ(u.kod))}`).join(" + ") || "volno";
   function fazeDne(s) {
     const f = ((D.faze || {}).faze || []).find((x) => x.od <= s && s <= x.do);
@@ -59,10 +69,11 @@
     if (!items || !items.length) return;
     const box = el("div", { class: "porada" });
     box.appendChild(el("div", { class: "lbl" }, esc(title)));
-    ["fyzio", "sprint", "sc"].forEach((r) => items.filter((h) => h.role === r).forEach((h) => {
+    Object.keys(ROLE).forEach((r) => items.filter((h) => h.role === r).forEach((h) => {
       box.appendChild(el("div", { class: "hlas" },
         `<span class="role r-${r}">${esc(ROLE[r])}</span><span class="grow">${esc(h.text)}</span>` +
-        (h.verdikt ? `<span class="verdikt v-${esc(h.verdikt)}">${esc(VERDIKT[h.verdikt] || h.verdikt)}</span>` : "")));
+        (h.verdikt ? `<span class="verdikt v-${esc(h.verdikt)}">${esc(VERDIKT[h.verdikt] || h.verdikt)}</span>` : "") +
+        (h.konec_kdyz ? `<span class="mini muted">platí, dokud: ${esc(h.konec_kdyz)}</span>` : "")));
     }));
     parent.appendChild(box);
   }
@@ -300,9 +311,9 @@
     if (d === dnes && D.dnes && D.dnes.sp) b.style.setProperty("--sp", (STAV[D.dnes.sp.barva] || STAV.nevim).color);
     let h = `<div class="cislo">${pd(d).getUTCDate()}.</div>`;
     if (pdn) {
-      h += `<span class="zatez z-${esc(pdn.zatez)}">${pdn.zatez === "VOLNO" ? "volno" : esc(pdn.zatez)}</span>`;
-      h += `<div class="kody">${(pdn.jednotky || []).filter((u) => u.kod !== "VOLNO").map((u) => esc(u.kod)).join(" · ")}</div>`;
-      if (pdn.zmena) h += `<div class="muted mini">prohozeno</div>`;
+      h += zatezHtml(d);
+      h += `<div class="kody">${bezVolna(jednotkyDne(d)).map((u) => esc(u.kod)).join(" · ")}</div>`;
+      if (pdn.zmena) h += `<div class="muted mini">${pdn.zmena.typ === "nahrazeno" ? "upraveno" : "prohozeno"}</div>`;
     }
     if (SKUT[d]) h += `<div class="zapsano" title="zapsáno v deníku">✓ ${SKUT[d].map((t) => esc(T.TYP[t] || t)).join(", ")}</div>`;
     b.innerHTML = h;
@@ -369,13 +380,13 @@
       const b = el("a", { class: "den-sloupec" + (d === dnes ? " dnes" : ""), href: `#plan/${d}` });
       let h = `<div class="sub">${esc(denText(d))}</div>`;
       if (pdn) {
-        h += `<span class="zatez z-${esc(pdn.zatez)}">${pdn.zatez === "VOLNO" ? "volno" : esc(pdn.zatez)}</span>`;
-        (pdn.jednotky || []).forEach((u) => {
+        h += zatezHtml(d);
+        jednotkyDne(d).forEach((u) => {
           h += `<div class="jed"><b>${esc(u.kod)}</b> ${esc(nazevJ(u.kod))}${u.cast_dne ? ` <span class="muted mini">${esc(u.cast_dne)}</span>` : ""}` +
             `${u.cil ? `<div class="muted mini">${esc(u.cil)}</div>` : ""}</div>`;
         });
         if (pdn.prevence) h += `<div class="muted mini">+ ${esc(pdn.prevence)}</div>`;
-        if (pdn.zmena) h += `<div class="mini zm">prohozeno s ${esc(denText(pdn.zmena.s))}</div>`;
+        if (pdn.zmena) h += `<div class="mini zm">${pdn.zmena.typ === "nahrazeno" ? "lehčí náhrada" : `prohozeno s ${esc(denText(pdn.zmena.s))}`}</div>`;
       } else h += `<div class="muted mini">bez rozpisu</div>`;
       if (SKUT[d]) h += `<div class="zapsano">✓ ${SKUT[d].map((x) => esc(T.TYP[x] || x)).join(", ")}</div>`;
       b.innerHTML = h;
@@ -384,26 +395,45 @@
     g.appendChild(row);
   }
 
+  // Nastavení a provedení: co je v plánu, má přednost před obecným popisem v databázi cviků.
+  const START = { polovysoky: "polovysoký", vysoky: "vysoký", bloky: "z bloků", letmy: "letmý" };
+  const PUVOD = { D: "doloženo studií", P: "praxe trenérů", N: "náš návrh, dolaď podle sebe" };
+  function nastaveniHtml(p, cv) {
+    const z = (k) => p[k] || (cv && cv[k]) || "";
+    const obecne = cv && cv.nastaveni && p.nastaveni ? cv.nastaveni : "";
+    let h = z("nastaveni") ? `<div class="mini nastaveni"><b>Nastavení:</b> ${esc(z("nastaveni"))}</div>` : "";
+    const puvod = p.nastaveni ? p.puvod : cv && cv.nastaveni_puvod;
+    const dalsi = [["Obecně u cviku", obecne], ["Rozsah", z("rozsah")], ["Typická chyba", z("chyba")],
+      ["Konec cviku", !p.ukoncit_kdyz && cv ? cv.stop : ""], ["Příští dávka", !p.progrese && cv ? cv.dalsi_davka : ""],
+      ["Zapiš", z("zapsat")], ["Odkud nastavení je", PUVOD[puvod] || ""]].filter((x) => x[1]);
+    if (dalsi.length) h += `<details class="mini detail"><summary>Provedení do detailu</summary><dl>${dalsi.map(([a, b]) =>
+      `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
+    return h;
+  }
+
   function polozkaHtml(p) {
     const cv = p.cvik ? CVIKY[p.cvik] : null;
     const jmeno = cv ? `<a href="#cviky/${esc(p.cvik)}">${esc(cv.nazev)}</a>` : esc(p.popis || "");
     const dav = [];
     if (p.serie || p.opakovani !== undefined && p.opakovani !== null) {
-      dav.push(`${p.serie ? esc(p.serie) + " × " : ""}${esc(p.opakovani ?? "")}${p.vzdalenost_m ? " × " + esc(p.vzdalenost_m) + " m" : ""}`);
+      dav.push(`${p.serie && !(p.serie === 1 && typeof p.opakovani === "string") ? esc(p.serie) + " × " : ""}${esc(p.opakovani ?? "")}${p.vzdalenost_m ? " × " + esc(p.vzdalenost_m) + " m" : ""}`);
     }
     if (p.kg_navrh !== undefined) dav.push(`<b>${num(p.kg_navrh)} kg</b> @ RIR ${esc(p.rir)}`);
     else if (p.rir !== undefined && p.rir !== null) dav.push(`RIR ${esc(p.rir)}`);
     if (p.zatez && !(p.rir !== undefined && p.rir !== null && /^RIR/.test(p.zatez))) dav.push(esc(p.zatez));
-    if (p.start) dav.push(`start ${esc(p.start)}`);
-    if (p.tempo) dav.push(`tempo ${esc(p.tempo)}`);
-    if (p.pauza) dav.push(`pauza ${esc(p.pauza)}`);
+    if (p.start) dav.push(`start ${esc(START[p.start] || p.start)}`);
+    const tempo = p.tempo || (cv && cv.tempo);
+    if (tempo && !dav.some((x) => x.includes(esc(tempo)))) dav.push(`tempo ${esc(tempo)}${/(^|-)X(-|,|$)/.test(tempo) ? " (X = co nejrychleji)" : ""}`);
+    if (p.pauza && !/^(–|—)$/.test(p.pauza)) dav.push(/^(bez pauzy|chůze|hned)/.test(p.pauza) ? esc(p.pauza) : `pauza ${esc(p.pauza)}`);
     let h = `<div class="pol-hd"><span class="badge">${esc(p.poradi)}</span><span class="grow"><b>${jmeno}</b>` +
-      `${cv && p.popis && p.popis !== cv.nazev ? ` <span class="muted">${esc(p.popis)}</span>` : ""}</span></div>`;
+      `${cv && p.popis && p.popis !== cv.nazev ? ` <span class="muted">${esc(p.popis)}</span>` : ""}</span>` +
+      `${p.od_min !== undefined && p.od_min !== null ? `<span class="mini muted od-min">od ${esc(p.od_min)}. min</span>` : ""}</div>`;
     h += `<div class="dav">${dav.join(" · ")}</div>`;
     if (p.kalibrace) h += `<div class="kalib">${esc(p.kalibrace)}</div>`;
     if (p.e1rm) h += `<div class="muted mini">odhad maxima ${num(p.e1rm)} kg z ${fmtD(p.e1rm_datum)}${p.e1rm_starsi ? " (starší údaj)" : ""}</div>`;
     if (p.nabeh && p.nabeh.length) h += `<div class="mini">Náběh: ${p.nabeh.map((n) => `${num(n.kg)} kg × ${esc(n.opakovani)}`).join(" → ")}</div>`;
     if (p.vzdalenost_m && p.intenzita_pct) h += `<div class="mini">${p.cil_cas ? `Cílový čas: <b>${num(p.cil_cas, 2)} s</b> (${esc(p.intenzita_pct)} %)` : esc(p.cil_text || BEZ_CILE)}</div>`;
+    h += nastaveniHtml(p, cv);
     const myslet = (p.na_co_myslet && p.na_co_myslet.length) ? p.na_co_myslet : (cv && cv.pokyny) || [];
     if (myslet.length) h += `<div class="myslet"><span class="lbl">Na co myslet</span><ul>${myslet.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
     if (p.ukoncit_kdyz) h += `<div class="mini stopka">Ukonči, když ${esc(p.ukoncit_kdyz)}</div>`;
@@ -452,7 +482,7 @@
       if (t.poznamka) h += `<div class="muted mini">${esc(t.poznamka)}</div>`;
       c.appendChild(el("div", { class: "zaznam" }, h));
     });
-    ((pdn && pdn.bolest) || []).forEach((b) => c.appendChild(el("div", { class: "mini pozor" }, `Bolest: ${esc(b.misto)} ${b.skore ?? "–"}/10`)));
+    ((pdn && pdn.bolest) || []).forEach((b) => c.appendChild(el("div", { class: "mini pozor" }, `Bolest: ${esc(b.misto)} ${esc(b.skore ?? "–")}/10`)));
     T.hooks.skutecnost && T.hooks.skutecnost(c, d);
   }
 
@@ -465,12 +495,20 @@
     if (!pdn) {
       c.appendChild(el("p", { class: "muted" }, t ? NEROZEPSANO : "Na tento den není rozepsaný plán."));
     } else {
-      c.appendChild(el("div", { class: "chips" }, `<span class="zatez z-${esc(pdn.zatez)}">${pdn.zatez === "VOLNO" ? "volno" : esc(pdn.zatez)}</span>` +
+      c.appendChild(el("div", { class: "chips" }, zatezHtml(d) +
         (t ? `<span class="chip">fáze ${esc(t.faze)} · ${esc((TYP_TYDNE[t.typ] || [t.typ])[0])}</span>` : "")));
-      if (pdn.zmena) c.appendChild(el("p", { class: "zm" }, `Prohozeno s ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(pdn.zmena.duvod) : ""} (${esc((pdn.zmena.pravidla || []).join(", "))}).`));
-      porada(c, pdn.porada);
-      (pdn.jednotky || []).filter((u) => u.kod !== "VOLNO").forEach((u) => jednotkaKarta(c, u));
-      if ((pdn.jednotky || []).every((u) => u.kod === "VOLNO")) c.appendChild(el("p", {}, "Volno. Procházka nebo lehký pohyb podle chuti."));
+      if (pdn.zmena) c.appendChild(el("p", { class: "zm" }, `${pdn.zmena.typ === "nahrazeno" ? "Lehčí náhrada kvůli změně" : "Prohozeno s"} ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(pdn.zmena.duvod) : ""} (${esc((pdn.zmena.pravidla || []).join(", "))}).`));
+      const us = bezVolna(jednotkyDne(d)), jinak = zmenaDnes(d) && bezVolna(pdn.jednotky);
+      if (!jinak) porada(c, pdn.porada);
+      us.forEach((u) => jednotkaKarta(c, u));
+      if (jinak && jinak.length) {                     // původní trénink i s poradou k němu jen za klepnutím
+        const det = el("details", { class: "puvodni-plan" });
+        det.appendChild(el("summary", {}, `Původně v plánu: ${esc(jinak.map((u) => nazevJ(u.kod)).join(", "))}`));
+        porada(det, pdn.porada);
+        jinak.forEach((u) => jednotkaKarta(det, u));
+        c.appendChild(det);
+      }
+      if (!us.length) c.appendChild(el("p", {}, "Volno. Procházka nebo lehký pohyb podle chuti."));
       if (pdn.prevence) c.appendChild(el("p", { class: "prevence" }, `Prevence: <b>${esc(pdn.prevence)}</b> ${esc(nazevJ(pdn.prevence))}`));
       if (pdn.poznamka) c.appendChild(el("p", { class: "muted" }, esc(pdn.poznamka)));
     }
@@ -559,5 +597,5 @@
   }
   T.VIEWS.cviky = viewCviky;
   T.FRESH.add("cviky");
-  T.plan = { kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU };
+  T.plan = { kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU, TYDNY, TYP_TYDNE, START, NEROZEPSANO, ROLE };
 })();

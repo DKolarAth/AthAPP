@@ -8,7 +8,7 @@
 
   const NERVOVE_TYPY = ["akcelerace", "max_rychlost", "rychlostni_vytrvalost", "specialni_vytrvalost", "kopce"];
   const STOP_KODY = { bolest_stop: "FYZ-03", nemoc: "FYZ-40", tep: "FYZ-41" };
-  const BEZ_MAX_KODY = { bolest_riziko: "FYZ-02", spanek: "SP-spanek", stres3: "PRI-07" };
+  const BEZ_MAX_KODY = { bolest_riziko: "FYZ-02", slacha_dozniva: "FYZ-25", spanek: "SP-spanek", stres3: "PRI-07" };
   const DNY = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
   const PRIZNAKY = ["zatez", "nervova", "tezka_dolni", "max_rychlost"];
 

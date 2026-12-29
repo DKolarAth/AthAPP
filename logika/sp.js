@@ -21,6 +21,18 @@
     return hodnoty.length ? Math.max.apply(null, hodnoty) : null;
   }
 
+  // Byl v předchozích dvou dnech trénink a u šlachy bolest 2–3/10? (FYZ-25)
+  function slachaDozniva(days, datum) {
+    return [1, 2].some((n) => {
+      const den = days[TRL.posun(datum, -n)] || {};
+      return (den.treninky || []).length > 0 && (den.bolest || []).some((b) => {
+        const skore = h(b, "skore");
+        return !b.vyreseno && skore !== null && skore >= 2 && skore <= 3 && b.typ !== "doms" &&
+               (b.vrstva === "slacha" || TRL.bezDiakritiky(b.misto).includes("achil"));
+      });
+    });
+  }
+
   // Pracovní stres: odpolední hodnota, jinak ranní, jinak 0 (volno i nevyplněno).
   function pracovniStres(days, d) {
     const ch = checkin(days, d);
@@ -126,10 +138,15 @@
       pojistky.push("málo spánku → max. oranžová, bez maximální rychlosti");
       kody.push("spanek");
     }
-    ((days[datum] && days[datum].bolest) || []).forEach((b) => {
-      if (b.vyreseno || h(b, "skore") === null) return;
+    TRL.bolest.kVyhodnoceni(days, datum).forEach(([b, dnu]) => {
+      if (!b.drzi && (b.vyreseno || h(b, "skore") === null)) return;
+      const varovani = TRL.bolest.vyhodnot(b, dnu);
       const misto = h(b, "misto") === null ? "None" : b.misto;   // stejný text jako Python
-      if (b.skore >= cfg.bolest_cervena) {
+      if (varovani && (b.drzi || b.skore < cfg.bolest_cervena)) {   // varovný příznak platí i při malém čísle
+        podlaha = "cervena";
+        pojistky.push(`${misto}: ${varovani.text}`);
+        kody.push("bolest_stop");
+      } else if (b.skore >= cfg.bolest_cervena) {
         podlaha = "cervena";
         pojistky.push(`bolest ${b.skore}/10 (${misto}) → červená, pravidla FYZ`);
         kody.push("bolest_stop");
@@ -141,6 +158,18 @@
         kody.push("bolest_riziko");
       }
     });
+    TRL.bolest.omezena(days, datum).forEach((misto) => {
+      podlaha = horsi(podlaha, "oranzova");
+      bezMax = true;
+      pojistky.push(`${misto === null ? "None" : misto}: po vyšetření s omezením → bez maximální rychlosti, skoků naplno a treter`);
+      kody.push("bolest_riziko");
+    });
+    if (slachaDozniva(days, datum)) {
+      podlaha = horsi(podlaha, "oranzova");
+      bezMax = true;
+      pojistky.push("šlacha po tréninku s bolestí 2–3/10 → dva lehčí dny, bez maximální rychlosti a tvrdých skoků (FYZ-25)");
+      kody.push("slacha_dozniva");
+    }
     if (ch.nemoc === "pod_krkem" || ch.nemoc === "horecka") {
       podlaha = "cervena";
       pojistky.push("nemoc pod krkem / horečka → netrénovat (FYZ-40/41)");

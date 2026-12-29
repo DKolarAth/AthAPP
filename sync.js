@@ -1,4 +1,4 @@
-// Výměna dat s PC přes soubor (iCloud Drive/Trener):
+// Výměna dat s PC přes soubor (na PC složka prenos):
 //   PC → telefon: balíček trener-balicek-*.json (příkaz `trener.py mobil-export`), tady „Importovat balíček“;
 //   telefon → PC: trener-export-*.json („Exportovat“), na PC `trener.py mobil-import`.
 (function () {
@@ -50,7 +50,7 @@
     try {
       obj = JSON.parse(await soubor.text());
     } catch (e) {
-      return "Soubor není platný JSON – vyber trener-balicek-….json z iCloud Drive/Trener.";
+      return "Soubor není platný JSON – vyber trener-balicek-….json z PC.";
     }
     const chyba = kontrolaBalicku(obj);
     if (chyba) return chyba;
@@ -58,7 +58,7 @@
     return null;
   }
 
-  // Vytvoří export a nabídne ho ke sdílení (Uložit do Souborů → iCloud Drive/Trener), jinak ho stáhne.
+  // Vytvoří export a nabídne ho ke sdílení (třeba Uložit do Souborů), jinak ho stáhne.
   // Vrací text pro sportovce.
   async function exportuj() {
     const s = TRL.stav;
@@ -87,7 +87,7 @@
     const n = Object.keys(exp.dny).length;
     const od = zacatekExportu(s.dnes, posledni);
     const starsi = od < TRL.posun(s.dnes, -29) ? " Obsahuje i starší dny – poslední export byl dávno." : "";
-    return `Export hotový: ${nazev} (${n} ${n === 1 ? "den" : n >= 2 && n <= 4 ? "dny" : "dní"}).${starsi} Ulož ho do iCloud Drive/Trener a na PC spusť mobil-import.`;
+    return `Export hotový: ${nazev} (${n} ${n === 1 ? "den" : n >= 2 && n <= 4 ? "dny" : "dní"}).${starsi} Na PC ho ulož do složky prenos a spusť mobil-import.`;
   }
 
   TRL.sync = { kontrolaBalicku, sestavExport, zacatekExportu, importujSoubor, exportuj, FORMAT_BALICEK, FORMAT_EXPORT, VERZE };

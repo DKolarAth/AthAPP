@@ -62,7 +62,7 @@ code { background: var(--bg); border-radius: 6px; padding: 1px 5px; font-size: 1
 .formular details > summary { color: var(--accent); font-weight: 600; font-size: 13.5px; padding: 6px 0; }
 .formular details > summary::before { content: "＋ "; }
 .formular details[open] > summary::before { content: "－ "; }
-.formular details[open] { display: grid; gap: 10px; }
+.formular details > :not(summary) { margin-top: 12px; }
 
 /* doporučení v telefonu */
 .doporuceni .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -138,3 +138,13 @@ button.odkaz-karta { border: 0; text-align: left; font: inherit; cursor: pointer
   /* iOS nezvětšuje stránku při psaní jen u písma ≥ 16 px */
   input, select, textarea { font-size: 16px; }
 }
+
+/* bolest: příznaky, dopad na dnešek a výsledek vyšetření */
+.priznaky label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400; font-size: 15px; }
+.priznaky input { width: 22px; height: 22px; flex: none; margin: 0; }
+.pole[hidden] { display: none; }
+.dnesek:not(:empty) { border-left: 4px solid var(--muted); padding: 8px 12px; margin: 4px 0; }
+.dnesek.d-stop, .dnesek.d-klid, .dnesek.d-lekar, .dnesek.d-ihned { border-color: var(--crit); }
+.vysetreni summary { list-style: none; } .vysetreni summary::-webkit-details-marker { display: none; }
+.vysetreni .formular { margin-top: 12px; }
+.puvodni-plan { margin-top: 12px; } .puvodni-plan > summary { padding: 12px 0; color: var(--accent); font-weight: 600; font-size: 14px; cursor: pointer; }

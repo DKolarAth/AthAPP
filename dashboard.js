@@ -125,6 +125,7 @@
       const hit = svg("rect", { class: "hit", x: L + slot * i, y: T, width: slot, height: H - T - B });
       hit.addEventListener("mousemove", (e) => showTip(e, it.tip));
       hit.addEventListener("mouseleave", hideTip);
+      if (it.klik) { hit.style.cursor = "pointer"; hit.addEventListener("click", it.klik); }
       s.appendChild(hit);
     });
     c.appendChild(s);
@@ -296,9 +297,11 @@
   const sp = dnes.sp || { barva: "nevim", slozky: [], pojistky: [] };
 
   const TITLES = { dnes: "Dnes", pripravenost: "Připravenost", rychlost: "Rychlost", zatizeni: "Zatížení",
-    testy: "Testy a zdraví", cesta: "Cesta k hale 2028" };
+    testy: "Testy a zdraví", cesta: "Cesta k cíli" };
   const hooks = { dnes: [], pripravenost: [] };   // doplňky z dalších modulů (plan.js)
+  const PRESMEROVANI = {};   // starý pohled -> [nový pohled, část cesty]; plní PC aplikace
   function header(view) {
+    if (hooks.header) { hooks.header(view); return; }
     document.getElementById("nadpis").textContent = TITLES[view] || "";
     const d = pd(D.vygenerovano);
     document.getElementById("podnadpis").textContent =
@@ -360,6 +363,7 @@
         tip: `<b>${fmtDY(d.datum)}</b><br>${tipRows.length ? tipRows.join("<br>") : "bez tréninku"}` };
     }), { width: 360, height: 170, barW: 22, aria: "tréninky za posledních 7 dní" });
     hooks.dnes.forEach((f) => f(root));
+    if (D.zapis) stavHodinek(root);
 
     const g = dnes.garmin || {}, ci = dnes.checkin || {}, s7 = dnes.souhrn_7d || {};
     const spanek = ci.spanek_h ?? g.spanek_h;
@@ -407,6 +411,25 @@
       `<span class="badge">${fmtD(a.datum)}</span><div class="grow"><b>${esc(a.nazev || a.typ)}</b> <span class="meta">${esc(a.zacatek || "")}</span></div>` +
       `<span class="meta">${a.delka_min ?? "–"} min · tep ø ${a.tep_prumer ?? "–"} / max ${a.tep_max ?? "–"}</span>`)));
     ac.appendChild(al);
+  }
+
+  // řádek o stažení z hodinek (jen v lokálním režimu); nová data nabídne, stránku sám nepřekreslí
+  function stavHodinek(root) {
+    const c = card(root, "c12");
+    const nacteno = (D.garmin_stav || {}).verze || 0;
+    const ukaz = (s) => {
+      if (!s) return;
+      c.innerHTML = "";
+      const text = s.chyba ? `Hodinky ${s.cas}: ${esc(s.chyba)}` : s.cas ? `Data z hodinek stažena v ${s.cas}.` : "Data z hodinek se stahují ráno od 6:45.";
+      c.appendChild(el("span", { class: "muted" }, text));
+      if (s.verze > nacteno) {
+        const b = el("button", { type: "button", style: "margin-left:12px" }, "Ukázat nová data");
+        b.addEventListener("click", () => location.reload());
+        c.appendChild(b);
+      }
+    };
+    ukaz(D.garmin_stav);
+    setInterval(() => fetch("/api/stav").then((r) => r.json()).then((j) => ukaz(j.garmin)).catch(() => {}), 60000);
   }
 
   function viewPripravenost(root) {
@@ -463,12 +486,12 @@
     const draw = () => {
       plot.innerHTML = "";
       segs.querySelectorAll(".seg").forEach((b) => b.classList.toggle("on", Number(b.dataset.d) === cur));
-      legend(plot, [["ruka (deník)", "var(--s1)"], ["video", "var(--s2)"], ["historie 2022–2025 (ruka)", "var(--hist)"], ["neplatný čas = prázdné kolečko", "var(--muted)"]]);
+      legend(plot, [["ruka (deník)", "var(--s1)"], ["video", "var(--s2)"], ["historie (ruka)", "var(--hist)"], ["neplatný čas = prázdné kolečko", "var(--muted)"]]);
       const pts = R.body.filter((b) => b.vzdalenost_m === cur).map((b) => ({
         x: b.datum, y: b.cas_s, shape: b.metoda === "video" ? "diamond" : "circle",
         color: b.zdroj === "historie" ? "var(--hist)" : (b.metoda === "video" ? "var(--s2)" : "var(--s1)"),
         hollow: !b.platny, op: 1,
-        tip: `<b>${fmtDY(b.datum)}</b><br>${b.vzdalenost_m} m · <b>${num(b.cas_s, 2)} s</b><br>${b.metoda}${b.zdroj === "historie" ? " · historie" : ""}${b.poznamka ? "<br>" + esc(b.poznamka) : ""}${b.platny ? "" : "<br>neplatný"}` }));
+        tip: `<b>${fmtDY(b.datum)}</b><br>${b.vzdalenost_m} m · <b>${num(b.cas_s, 2)} s</b><br>${esc(b.metoda)}${b.zdroj === "historie" ? " · historie" : ""}${b.poznamka ? "<br>" + esc(b.poznamka) : ""}${b.platny ? "" : "<br>neplatný"}` }));
       scatter(plot, pts, { aria: `časy na ${cur} m` });
       table(plot, [{ label: "Datum", f: (r) => fmtDY(r.datum) }, { label: "Čas (s)", f: (r) => num(r.cas_s, 2), num: true },
         { label: "Metoda", key: "metoda" }, { label: "Zdroj", key: "zdroj" }, { label: "Poznámka", key: "poznamka" }],
@@ -532,7 +555,7 @@
       c.appendChild(el("div", { class: "tile" }, `<div class="val">${num(last.hodnota, 2)}<small>${esc(last.jednotka || "")}</small></div><div class="sub">naposledy ${fmtDY(last.datum)}</div>`));
       if (pts.length > 1) scatter(c, pts, { width: 380, height: 150, vyssiLepsi: true, aria: NAZ[k] || k });
     });
-    const gm = card(root, "c6", "Posilovna – nejvyšší zátěž", "z deníku; „reference“ = orientační hodnoty sezóny 2025/26");
+    const gm = card(root, "c6", "Posilovna – nejvyšší zátěž", "z deníku; „reference“ = orientační hodnoty z minulé sezóny");
     const M = Object.entries(D.posilovna_maxima || {});
     if (!M.length) empty(gm);
     else table(gm, [{ label: "Cvik", f: (r) => r[0] }, { label: "kg", f: (r) => num(r[1].kg, 1), num: true },
@@ -550,7 +573,7 @@
 
   function viewCesta(root) {
     const f = D.faze || {};
-    const cd = card(root, "c4", "Do halové sezóny 2028");
+    const cd = card(root, "c4", "Do cílové sezóny");
     cd.appendChild(el("div", { class: "countdown" }, f.dni_do ?? "–"));
     cd.appendChild(el("p", { class: "muted" }, `dní · start ${f.odpocet_k ? fmtDY(f.odpocet_k) : "–"}`));
     if (f.aktualni) cd.appendChild(el("p", {}, `Teď: <b>fáze ${esc(f.aktualni.kod)} – ${esc(f.aktualni.nazev)}</b><br><span class="muted">${esc(f.aktualni.cil || "")}</span>`));
@@ -616,6 +639,8 @@
     }
   }
   function show(view, cesta = "") {
+    const p = PRESMEROVANI[view];
+    if (p) { view = p[0]; cesta = [p[1], cesta].filter(Boolean).join("/"); }
     if (!VIEWS[view]) { view = "dnes"; cesta = ""; }
     document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
     document.querySelectorAll(".view").forEach((s) => s.classList.toggle("active", s.id === view));
@@ -632,15 +657,15 @@
     return i < 0 ? [h, ""] : [h.slice(0, i), h.slice(i + 1)];
   }
   const go = (view, cesta = "") => show(view, cesta);
-  window.TR = { D, el, svg, esc, card, empty, legend, table, showTip, hideTip, fmtD, fmtDY, pd, num, bars,
-    STAV, TYP, VIEWS, TITLES, FRESH, hooks, go };
+  window.TR = { D, el, svg, esc, card, empty, legend, table, showTip, hideTip, fmtD, fmtDY, pd, num, bars, scatter, ticks, niceStep,
+    STAV, TYP, VIEWS, TITLES, FRESH, PRESMEROVANI, hooks, go };
   document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
   window.addEventListener("hashchange", () => { const [v, c] = fromHash(); show(v, c); });
   document.addEventListener("DOMContentLoaded", () => {
     const [v, c] = fromHash();
-    show(VIEWS[v] ? v : "dnes", c);
+    show(VIEWS[v] || PRESMEROVANI[v] ? v : "dnes", c);
     if (new URLSearchParams(location.search).has("vse")) Object.keys(VIEWS).forEach((x) => {
-      if (!done[x]) { done[x] = true; render(x, document.getElementById(x), ""); }
+      if (!done[x] && document.getElementById(x)) { done[x] = true; render(x, document.getElementById(x), ""); }
     });
   });
 })();

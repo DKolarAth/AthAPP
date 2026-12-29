@@ -30,7 +30,7 @@
   }
 
   // Graf vývoje: osa X čas, osa Y výkon (nižší čas = výš), čáry nejlepších platných výkonů roku zvlášť hala / dráha.
-  function vyvoj(c, body, aria) {
+  function vyvoj(c, body, aria, klik) {
     const W = 760, H = 290, L = 46, B = 22, Tp = 14, R = 14;
     const xs = body.map((b) => pd(b.datum).getTime()), ys = body.map((b) => b.vykon_s);
     let x0 = Math.min(...xs), x1 = Math.max(...xs);
@@ -75,6 +75,7 @@
       const hit = svg("circle", { class: "hit", cx, cy, r: 9 });
       hit.addEventListener("mousemove", (e) => showTip(e, tip(b)));
       hit.addEventListener("mouseleave", hideTip);
+      if (klik) { hit.style.cursor = "pointer"; hit.addEventListener("click", () => klik(b)); }
       s.appendChild(hit);
     });
     Object.entries(pb).forEach(([k, b]) => {
@@ -168,6 +169,7 @@
     }
   }
   T.hooks.zavody = T.hooks.zavody || [];
+  T.zavody = { vyvoj, t2, vitr, popisBodu, PORADI, BARVA };
   T.VIEWS.zavody = viewZavody;
   T.TITLES.zavody = "Závody";
 })();

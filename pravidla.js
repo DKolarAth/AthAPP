@@ -1,4 +1,4 @@
-// Obrazovka Pravidla: texty knowledge base (coach-kb/0*.md) z balíčku PC – čtení a hledání.
+// Obrazovka Pravidla: texty knowledge base (coach-kb/00–10) z balíčku PC – čtení a hledání.
 // Texty jsou jen v telefonu (v balíčku), nikdy v repozitáři aplikace.
 (function () {
   "use strict";

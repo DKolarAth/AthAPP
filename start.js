@@ -98,7 +98,7 @@
       <div class="card">
         <h2>Vítej v aplikaci trenéra</h2>
         <p>V telefonu zatím nejsou žádná data. Na PC spusť <code>python app/trener.py mobil-export</code>,
-           balíček se uloží do iCloud Drive/Trener. Tady ho pak vyber:</p>
+           přenes balíček ze složky <code>prenos</code> do telefonu a tady ho vyber:</p>
         <label class="tlacitko">Importovat balíček z PC<input type="file" accept=".json,application/json" hidden></label>
         <p class="muted zprava"></p>
         <p class="muted">Data zůstávají jen v tomto telefonu. Nic se neposílá na internet.</p>
