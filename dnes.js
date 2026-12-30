@@ -249,7 +249,7 @@
   // --- připravenost slovy, důvody pod ní ---
   function kartaPripravenost(root, sp, den, hodinky, stare) {
     const c = card(root, "c12 stav"), ci = den.checkin || {}, vyplneno = jeN(ci.unava) && jeN(ci.energie), [ico, nadpis, veta] = SLOVY[sp.barva] || SLOVY.nevim;
-    c.appendChild(el("div", { class: "stav-hlava" }, `<span class="znak z-${esc(sp.barva)}" aria-hidden="true">${ico}</span><div><h2>${esc(nadpis)}</h2><p>${esc(sp.barva === "nevim" && vyplneno ? "Na odhad je zatím málo dat." : veta)}</p></div>`));
+    c.appendChild(el("div", { class: "stav-hlava" }, `<span class="znak z-${esc(sp.barva)}" aria-hidden="true">${ico}</span><div><h2>${esc(nadpis)}</h2><p>${esc(sp.barva === "nevim" && vyplneno ? (jeN(ci.spanek_h ?? (hodinky || {}).spanek_h) ? "Na odhad je zatím málo dat." : "Chybí spánek. Doplň ho v check-inu.") : veta)}</p></div>`));
     const g = hodinky || {}, v = [["Spánek", ci.spanek_h ?? g.spanek_h, " h"], ["HRV", g.hrv_noc ?? ci.hrv_ms, " ms"], ["Klidový tep", g.klidovy_tep ?? ci.klidovy_tep, ""]].filter((x) => jeN(x[1]));
     if (v.length) c.appendChild(el("dl", { class: "trojice" }, v.map(([a, b, j]) => `<div><dt>${a}</dt><dd>${num(b)}${j}</dd></div>`).join("")));
     const sig = sp.barva === "nevim" ? [] : (sp.slozky || []).map(([k]) => (k === "Garmin" ? "HRV nebo klidový tep mimo tvoje obvyklé rozmezí" : cisti(k))).concat((sp.pojistky || []).map((x) => cisti(x).replace(/\bLOW den\b/, "lehký den")));
