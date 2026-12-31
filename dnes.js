@@ -221,7 +221,7 @@
       zbyva.forEach((u) => {
         const { casti, vic } = castiTreninku(u);
         if (zbyva.length > 1) c.appendChild(el("h2", {}, esc(nazevJ(u.kod))));
-        if (u.cil) c.appendChild(el("p", { class: "muted" }, esc(cisti(u.cil))));
+        if (u.cil) c.appendChild(el("p", { class: "muted" }, esc(TR.plan.cilJ(u))));
         else if (!casti.length && (plan().jednotky[u.kod] || {}).popis) c.appendChild(el("p", { class: "muted" }, esc(cisti(plan().jednotky[u.kod].popis))));
         if (casti.length) c.appendChild(el("ul", { class: "casti" }, casti.map(([a, b]) => `<li><b>${esc(a)}</b><span>${b}</span></li>`).join("") +
           (vic ? `<li><b>${vic === 1 ? "A ještě jeden cvik" : vic < 5 ? `A další ${vic} cviky` : `A dalších ${vic} cviků`}</b><span></span></li>` : "")));

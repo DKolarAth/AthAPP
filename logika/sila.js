@@ -49,6 +49,16 @@
     return { e1rm: poDnech[posledni], datum: posledni, starsi: stari > DNY_AKTUALNI };
   }
 
+  // Počet pro výpočet váhy a zda platí na jednu stranu: 8, „6–8“ (spodní číslo), „8 na stranu“, „10 + 10“. Metry a čas ne.
+  function opakovaniZPlanu(op) {
+    if (Number.isInteger(op)) return [op, false];
+    const m = String(op == null ? "" : op).match(/^(\d+)(?:[–-]\d+)?( na stranu| ?\+ ?\1)?$/);
+    return m ? [Number(m[1]), !!m[2]] : null;
+  }
+
+  // Shyby s vlastní vahou a cviky s gumou: kg nevystihuje celou zátěž, váha se nenavrhuje.
+  const bezKg = (cvik) => String((cvik && cvik.zapsat) || "").startsWith("guma");
+
   // Zaokrouhlení dolů na krok kotoučů (2,5 kg); nejdřív na 0,1 kg kvůli chybám plovoucí čárky.
   const dolu = (kg, krok) => Math.floor(TRL.pyRound(kg, 1) / krok + 1e-9) * krok;
 
@@ -72,9 +82,11 @@
   // Text pro cvik, u kterého ještě neznáme e1RM (není z čeho spočítat váhu).
   function kalibraceText(opakovani, rir) {
     const s = (x) => (x == null ? "None" : String(x));   // stejný text jako Python f-string
-    return `Kalibrační série: zvol váhu, kterou zvládneš na ${s(opakovani)} opakování s rezervou ${s(rir)}. ` +
+    const o = opakovaniZPlanu(opakovani);
+    const kolik = o ? s(opakovani).replace(/ na stranu| ?\+.*/, "") + " opakování" + (o[1] ? " na stranu" : "") : s(opakovani);
+    return `Kalibrační série: zvol váhu, kterou zvládneš na ${kolik} s rezervou ${s(rir)}. ` +
            "Zapiš kg, opakování a RIR.";
   }
 
-  TRL.sila = { norm, parovani, e1rm, aktualniE1rm, predpisKg, nabehoveSerie, kalibraceText, MAX_OPAK };
+  TRL.sila = { norm, parovani, e1rm, aktualniE1rm, predpisKg, nabehoveSerie, kalibraceText, opakovaniZPlanu, bezKg, MAX_OPAK };
 })();

@@ -61,7 +61,7 @@
   function nervova(plan, days, d, swap) {
     const tr = (days[d] && days[d].treninky) || [];
     if (!ma(swap, d) && tr.length) {
-      return tr.some((t) => NERVOVE_TYPY.includes(t.typ) && t.zatez !== "LOW");
+      return tr.some((t) => (NERVOVE_TYPY.includes(t.typ) || t.jednotka_kod === "VL-6") && t.zatez !== "LOW");
     }
     return jednotkyDne(plan, d, swap).some((u) => priznaky(u, plan).nervova);
   }
@@ -104,20 +104,19 @@
     let nabeh = false;
     units.forEach((u) => (u.bloky || []).forEach((b) => (b.polozky || []).forEach((p) => {
       if (h(p, "rir") === null || !p.cvik) return;
-      const op = h(p, "opakovani");
-      const krok = (cviky[p.cvik] || {}).krok_kg || 2.5;
+      const cvik = cviky[p.cvik] || {}, op = TRL.sila.opakovaniZPlanu(h(p, "opakovani")), krok = cvik.krok_kg || 2.5;
       const e = TRL.sila.aktualniE1rm(p.cvik, days, dnes, par);
-      if (e === null || !Number.isInteger(op)) {
+      if (e === null || op === null || TRL.sila.bezKg(cvik)) {
         delete p.kg_navrh;
-        p.kalibrace = TRL.sila.kalibraceText(op, p.rir);
+        if (!TRL.sila.bezKg(cvik)) p.kalibrace = TRL.sila.kalibraceText(h(p, "opakovani"), p.rir);
         return;
       }
       delete p.kalibrace;
-      p.kg_navrh = TRL.sila.predpisKg(e.e1rm, op, p.rir, krok);
+      p.kg_navrh = TRL.sila.predpisKg(e.e1rm, op[0], p.rir, krok);
       p.e1rm = TRL.pyRound(e.e1rm, 1);
       p.e1rm_datum = e.datum;
       p.e1rm_starsi = e.starsi;
-      if (b.hlavni && !nabeh) {
+      if (b.hlavni && !nabeh && krok === 2.5 && !op[1]) {   // náběh začíná prázdnou osou, jednoručky ji nemají
         p.nabeh = TRL.sila.nabehoveSerie(p.kg_navrh, krok);
         nabeh = true;
       }
@@ -147,7 +146,7 @@
     const pr = priznaky(u, plan);
     for (const kod of Object.keys(plan.jednotky).sort()) {
       const j = plan.jednotky[kod];
-      if (kod === u.kod || h(j, "druh") !== pr.druh) continue;
+      if (kod === u.kod || kod.startsWith("VL-") || h(j, "druh") !== pr.druh) continue;      // VL-: zadal si atlet sám
       if (rank(j.zatez) > rank(pr.zatez)) continue;
       if (bezMax && j.max_rychlost) continue;
       if (sp.barva === "cervena" && j.zatez === "HIGH") continue;
@@ -342,6 +341,8 @@
         if (ma(p, "kg_navrh")) {
           const starsi = p.e1rm_starsi ? ", starší údaj" : "";
           scVety.push(`${pyStr(n)} ${rozpis}: ${fmtG(p.kg_navrh)} kg (e1RM ${fmtG(p.e1rm)} kg z ${denText(p.e1rm_datum)}${starsi}).`);
+        } else if (TRL.sila.bezKg(cviky[p.cvik])) {
+          scVety.push(`${pyStr(n)} ${rozpis}: zapiš opakování a RIR.`);
         } else {
           scVety.push(`${pyStr(n)} ${rozpis}: kalibrační série, zapiš kg, opakování a RIR.`);
         }

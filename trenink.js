@@ -124,7 +124,8 @@
   // Koncept tréninku z jednotky plánu (nebo prázdný vlastní trénink, když jednotka chybí).
   function novyKoncept(datum, u, plan, typ) {
     const pr = u ? TRL.doporuceni.priznaky(u, plan) : {};
-    const k = { verze: 2, datum, jednotka_kod: u ? u.kod : null, cil: (u && u.cil) || "", typ: u ? typTreninku(u, plan) : (typ || "jine"),
+    const lib = u && String(u.kod).startsWith("VL-") ? (plan.jednotky || {})[u.kod] || {} : {};   // vlastní sport je v deníku pod jménem z plánu
+    const k = { verze: 2, datum, jednotka_kod: u ? u.kod : null, ...(lib.druh === "jine" ? { nazev: lib.nazev } : {}), cil: (u && u.cil) || "", typ: u ? typTreninku(u, plan) : (typ || "jine"),
       zatez: ["HIGH", "LOW"].includes(pr.zatez) ? pr.zatez : null, polozky: [], srpe: null, delka_min: null, poznamka: "",
       zacatek: TRL.casMistne() };
     ((u && u.bloky) || []).forEach((b) => (b.polozky || []).forEach((p) => {
@@ -181,6 +182,7 @@
   function zaznam(k) {
     const z = { typ: k.typ };
     if (k.jednotka_kod) z.jednotka_kod = k.jednotka_kod;
+    if (k.nazev) z.nazev = k.nazev;
     if (k.zatez) z.zatez = k.zatez;
     if (k.zacatek) z.zacatek = k.zacatek.slice(11, 16);
     if (k.delka_min != null) z.delka_min = k.delka_min;
@@ -663,7 +665,7 @@
     const jednotky = (dop.doporuceno || []).filter((u) => u.kod !== "VOLNO");
     jednotky.forEach((u) => {
       c.appendChild(el("h2", {}, esc(nazevJ(u.kod))));
-      if (u.cil) c.appendChild(el("p", { class: "muted" }, esc(cisti(u.cil))));
+      if (u.cil) c.appendChild(el("p", { class: "muted" }, esc(TR.plan.cilJ(u))));
       c.appendChild(tl("tlacitko siroke", "Začít trénink", () => zacni(u)));
       c.appendChild(tl("tlacitko vedlejsi siroke", "Mám odtrénováno", () => { s.koncept = novyKoncept(s.dnes, u, plan()); poOdtrenovani(s.koncept); }));
     });
@@ -697,7 +699,7 @@
     }
     const k = s.koncept;
     if (!konceptAktivni(k, s.dnes)) { vyber(root); return ""; }
-    hooks.hlava(k.jednotka_kod ? nazevJ(k.jednotka_kod) : "Vlastní trénink", cisti(k.cil) || (TR.TYP || {})[k.typ] || "");
+    hooks.hlava(k.jednotka_kod ? nazevJ(k.jednotka_kod) : "Vlastní trénink", TR.plan.cilJ({ kod: k.jednotka_kod, cil: k.cil }) || (TR.TYP || {})[k.typ] || "");
     if (k.datum !== s.dnes) card(root, "c12").appendChild(el("p", {}, `Tohle je neuložený trénink z ${esc(TR.fmtDY(k.datum))}. Ulož ho, zapíše se k tomu dni, nebo ho dole zahoď.`));
     kartaOdtrenovano(root, k);
     kartySkupin(root, k);

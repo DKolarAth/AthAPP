@@ -72,7 +72,9 @@
   const cisti = (s) => nazvyMistoKodu(String(s ?? "").replace(/\s*\((?:[^()]*\b(?:KB \d|[A-Z]{3}-\d{2}|SP-[a-z]+)[^()]*|pojistka SP)\)/g, "").replace(/^[A-Z]{2,4}-\d{2}:\s*/, "")
     .replace(/\s+podle (?:checklistu v |checklistu )?KB \d+(?: §\d+)?/g, "")).trim();
   // U pokynu stop patří na obrazovku i to, kdy skončí.
-  const platiDokud = (dop) => { const h = ((dop || {}).hlasy || []).find((x) => x.verdikt === "stop" && x.konec_kdyz); return h ? `Platí, dokud ${cisti(h.konec_kdyz).replace(/\.$/, "")}.` : ""; };
+  const platiDokud = (dop) => { const h = ((dop || {}).hlasy || []).find((x) => x.verdikt === "stop" && x.konec_kdyz); return h ? `Konec zákazu: ${cisti(h.konec_kdyz).replace(/\.$/, "")}.` : ""; };
+  const cilJ = (u) => String(u.kod).startsWith("VL-") ? String(u.cil || "") : cisti(u.cil);   // co napsal atlet, se nepřepisuje
+  const vetaZmeny = (z) => !z ? "" : z.typ === "navic" ? "K plánu máš vlastní trénink navíc." : z.typ === "vlastni" ? `Upraveno podle tebe.${z.duvod && z.duvod !== "Volno" ? ` V plánu bylo: ${z.duvod}.` : ""}` : "";
   const velke = (s) => s.replace(/^./, (x) => x.toUpperCase());
   const nazvy = (us) => velke(us.map((u, i) => (i ? male(nazevJ(u.kod)) : nazevJ(u.kod))).join(" a "));
   const hlava = (nadpis, pod) => T.hooks.hlava && T.hooks.hlava(nadpis, pod);
@@ -94,7 +96,7 @@
       box.appendChild(el("div", { class: "hlas" },
         `<span class="role r-${r}">${esc(ROLE[r])}</span><span class="grow">${esc(h.text)}</span>` +
         (h.verdikt ? `<span class="verdikt v-${esc(h.verdikt)}">${esc(VERDIKT[h.verdikt] || h.verdikt)}</span>` : "") +
-        (h.konec_kdyz ? `<span class="mini muted">platí, dokud: ${esc(h.konec_kdyz)}</span>` : "")));
+        (h.konec_kdyz ? `<span class="mini muted">konec zákazu: ${esc(h.konec_kdyz)}</span>` : "")));
     }));
     parent.appendChild(box);
   }
@@ -367,7 +369,7 @@
       const pdn = DNY_PLANU[d], us = pdn ? bezVolna(jednotkyDne(d)) : [], zap = zapsane(d), min = us.reduce((a, u) => a + (u.delka_min || 0), 0);
       // den, který už je zapsaný, ukazuje, co se opravdu dělalo
       const co = zap.length ? typy(zap) : !pdn ? "Zatím nerozepsáno" : us.length ? nazvy(us) : "Volno";
-      const pod = zap.length ? "" : us.length ? [min ? `Asi ${min} minut` : "", cisti(us[0].cil)].filter(Boolean).join(". ") : "";
+      const pod = zap.length ? "" : us.length ? [min ? `Asi ${min} minut` : "", cilJ(us[0])].filter(Boolean).join(". ") : "";
       const li = el("li", d === dnes ? { class: "dnes" } : {});
       li.appendChild(el("a", { href: `#plan/${d}`, "data-kody": kodyDne(d), ...(d === dnes ? { "aria-current": "date" } : {}) },
         `<span class="d"><b>${pd(d).getUTCDate()}</b>${DNY[weekday(d)].toLowerCase()}</span>${pdn ? zatezHtml(d) : "<i></i>"}` +
@@ -435,7 +437,7 @@
     const c = el("div", { class: "jednotka", "data-kod": u.kod });
     c.appendChild(el("div", { class: "hd" }, `<h2>${esc(j.nazev || u.kod)}</h2>` +
       `<span class="muted">${[u.cast_dne, u.delka_min ? `asi ${u.delka_min} min` : ""].filter(Boolean).map(esc).join(" · ")}</span>`));
-    if (u.cil) c.appendChild(el("p", { class: "cil" }, esc(cisti(u.cil))));
+    if (u.cil) c.appendChild(el("p", { class: "cil" }, esc(cilJ(u))));
     if (!(u.bloky || []).length && j.popis) c.appendChild(el("p", { class: "muted" }, esc(j.popis)));
     (u.bloky || []).forEach((b) => {
       const bl = el("details", { class: "blok" + (b.hlavni ? " hlavni" : ""), ...(b.hlavni ? { open: "" } : {}) });   // rozcvička a závěr jen na klepnutí
@@ -484,7 +486,7 @@
       const zm = zmenaDnes(d), vPlanu = bezVolna(pdn.jednotky), jinak = zm && kodyDne(d) !== vPlanu.map((u) => u.kod).join(" ") ? vPlanu : [];
       if (us.length) c.appendChild(el("p", { class: "legenda" }, `<span>${zatezHtml(d)}${esc(ZATEZ[zatezDne(d)] || "")}</span>`));
       if (zm) c.appendChild(el("p", { class: "zmena" }, `${jinak.length ? `Místo <s>${jinak.map((u) => esc(nazevJ(u.kod))).join(", ")}</s>. ` : ""}${esc(cisti(zm.vysvetleni))} ${esc(platiDokud(zm))}`));
-      if (pdn.zmena) c.appendChild(el("p", { class: "zmena" }, `${pdn.zmena.typ === "nahrazeno" ? "Lehčí náhrada kvůli změně" : "Prohozeno s"} ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(cisti(pdn.zmena.duvod)) : ""}.`));
+      if (pdn.zmena) c.appendChild(el("p", { class: "zmena" }, esc(vetaZmeny(pdn.zmena)) || `${pdn.zmena.typ === "nahrazeno" ? "Lehčí náhrada kvůli změně" : "Prohozeno s"} ${esc(denText(pdn.zmena.s))}${pdn.zmena.duvod ? ": " + esc(cisti(pdn.zmena.duvod)) : ""}.`));
       if (pdn.poznamka && !jinak.length) c.appendChild(el("p", {}, esc(cisti(pdn.poznamka))));
       us.forEach((u) => jednotkaKarta(c, u));
       if (jinak.length) {                              // původní trénink jen za klepnutím
@@ -585,5 +587,5 @@
   }
   T.VIEWS.cviky = viewCviky;
   T.FRESH.add("cviky");
-  T.plan = { cisti, platiDokud, male, velke, kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU, TYDNY, TYP_TYDNE, START, NEROZEPSANO, ROLE };
+  T.plan = { cisti, cilJ, vetaZmeny, platiDokud, male, velke, kartaDoporuceni, porada, isoWeek, weekStart, denText, popisStupne, info, bindInfo, SKALY, JED, CVIKY, DNY_PLANU, TYDNY, TYP_TYDNE, START, NEROZEPSANO, ROLE };
 })();
